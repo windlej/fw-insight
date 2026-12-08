@@ -219,10 +219,12 @@ def _resolve_services(
             if obj.get("members"):
                 resolved.extend(_resolve_services(obj["members"], svc_map))
             else:
-                resolved.append(ServiceRef(
-                    protocol=obj.get("protocol", "tcp"),
-                    ports=obj.get("ports", []),
-                ))
+                resolved.append(
+                    ServiceRef(
+                        protocol=obj.get("protocol", "tcp"),
+                        ports=obj.get("ports", []),
+                    )
+                )
         else:
             resolved.append(ServiceRef(protocol="any", ports=[svc]))
     return resolved or [ServiceRef(protocol="any")]
@@ -336,12 +338,16 @@ def _normalize_nat_rules(
         src_addrs = raw.get("src-addr", ["all"])
         if isinstance(src_addrs, str):
             src_addrs = [src_addrs]
-        orig_source = ", ".join(_resolve_addresses(src_addrs, addr_map)) if src_addrs != ["all"] else None
+        orig_source = (
+            ", ".join(_resolve_addresses(src_addrs, addr_map)) if src_addrs != ["all"] else None
+        )
 
         dst_addrs = raw.get("dst-addr", ["all"])
         if isinstance(dst_addrs, str):
             dst_addrs = [dst_addrs]
-        orig_dest = ", ".join(_resolve_addresses(dst_addrs, addr_map)) if dst_addrs != ["all"] else None
+        orig_dest = (
+            ", ".join(_resolve_addresses(dst_addrs, addr_map)) if dst_addrs != ["all"] else None
+        )
 
         ippool_name = raw.get("ippool")
         extip = raw.get("extip")
@@ -485,7 +491,6 @@ def _normalize_interfaces(raw_interfaces: list[dict]) -> list[dict]:
 
 def _normalize_zones(raw_zones: list[dict], interfaces: list[dict]) -> list[dict]:
     zones = []
-    iface_names = {i["name"] for i in interfaces}
 
     for raw in raw_zones:
         name = raw.get("_name", "unknown")

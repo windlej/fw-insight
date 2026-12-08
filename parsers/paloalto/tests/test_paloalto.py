@@ -114,7 +114,8 @@ class TestPaloAltoNormalizer:
         session = Session.model_validate(session_data)
 
         any_any = [
-            p for p in session.security_policies
+            p
+            for p in session.security_policies
             if "any" in p.source.addresses
             and "any" in p.destination.addresses
             and p.action == "allow"

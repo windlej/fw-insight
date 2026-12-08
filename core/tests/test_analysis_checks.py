@@ -1,6 +1,5 @@
 """Tests for core.analysis checks."""
 
-
 from core.analysis.registry import run_checks
 from core.models import (
     RuleEndpoint,
@@ -40,7 +39,9 @@ def _make_policy(
 
 class TestAnyAnyAllow:
     def test_detects_any_any(self):
-        p = _make_policy(src_addrs=["any"], dst_addrs=["any"], services=[ServiceRef(protocol="any")])
+        p = _make_policy(
+            src_addrs=["any"], dst_addrs=["any"], services=[ServiceRef(protocol="any")]
+        )
         findings = run_checks(_make_session([p]))
         fw001 = [f for f in findings if f.check_id == "FW-001"]
         assert len(fw001) == 1
@@ -71,7 +72,11 @@ class TestAnyAnyAllow:
         assert len(fw001) == 0
 
     def test_ignores_specific_service(self):
-        p = _make_policy(src_addrs=["any"], dst_addrs=["any"], services=[ServiceRef(protocol="tcp", ports=["80"])])
+        p = _make_policy(
+            src_addrs=["any"],
+            dst_addrs=["any"],
+            services=[ServiceRef(protocol="tcp", ports=["80"])],
+        )
         findings = run_checks(_make_session([p]))
         fw001 = [f for f in findings if f.check_id == "FW-001"]
         assert len(fw001) == 0
@@ -212,7 +217,9 @@ class TestShadowing:
 
     def test_no_shadow_different_action(self):
         p1 = _make_policy(id="1", position=1, src_addrs=["any"], dst_addrs=["any"], action="deny")
-        p2 = _make_policy(id="2", position=2, src_addrs=["10.0.0.0/8"], dst_addrs=["10.0.0.1/32"], action="allow")
+        p2 = _make_policy(
+            id="2", position=2, src_addrs=["10.0.0.0/8"], dst_addrs=["10.0.0.1/32"], action="allow"
+        )
         findings = run_checks(_make_session([p1, p2]))
         fw005 = [f for f in findings if f.check_id == "FW-005"]
         assert len(fw005) == 0
@@ -254,12 +261,16 @@ class TestShadowingRegressions:
         assert _ids(run_checks(_make_session([p1, p2])), "FW-005") == []
 
     def test_port_range_covers_port(self):
-        p1 = _make_policy(id="1", position=1, services=[ServiceRef(protocol="tcp", ports=["1-1024"])])
+        p1 = _make_policy(
+            id="1", position=1, services=[ServiceRef(protocol="tcp", ports=["1-1024"])]
+        )
         p2 = _make_policy(id="2", position=2, services=[ServiceRef(protocol="tcp", ports=["443"])])
         assert _ids(run_checks(_make_session([p1, p2])), "FW-005") == [("2", ["1"])]
 
     def test_union_of_addresses_covers(self):
-        p1 = _make_policy(id="1", position=1, src_addrs=["10.0.0.0/25", "10.0.0.128/25", "10.0.1.0/24"])
+        p1 = _make_policy(
+            id="1", position=1, src_addrs=["10.0.0.0/25", "10.0.0.128/25", "10.0.1.0/24"]
+        )
         p2 = _make_policy(id="2", position=2, src_addrs=["10.0.0.0/24"])
         assert _ids(run_checks(_make_session([p1, p2])), "FW-005") == [("2", ["1"])]
 
@@ -274,6 +285,7 @@ class TestShadowingRegressions:
             p = _make_policy(id=id, position=pos)
             p.source.zones = [src_zone]
             return p
+
         findings = run_checks(_make_session([zp("1", 1, "trust"), zp("2", 2, "dmz")]))
         assert _ids(findings, "FW-005") == []
         assert _ids(findings, "FW-006") == []

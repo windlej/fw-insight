@@ -14,8 +14,11 @@ from parsers import get_parser
 @click.argument("file", type=click.Path(exists=True))
 @click.option("--vendor", required=True, help="Vendor type (e.g., paloalto)")
 @click.option("--output", "-o", type=click.Path(), help="Output file (JSON)")
-@click.option("--exit-on-severity", type=click.Choice(["critical", "high", "medium", "low"]),
-              help="Exit with code 1 if any finding meets this severity")
+@click.option(
+    "--exit-on-severity",
+    type=click.Choice(["critical", "high", "medium", "low"]),
+    help="Exit with code 1 if any finding meets this severity",
+)
 def analyze(file, vendor, output, exit_on_severity):
     """Analyze a firewall config file."""
     raw_content = open(file, "rb").read()

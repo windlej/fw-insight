@@ -219,9 +219,7 @@ class PaloAltoParser(VendorParser):
                     members_elem = group.find("members")
                     members = []
                     if members_elem is not None:
-                        members = [
-                            m.text.strip() for m in members_elem.findall("member") if m.text
-                        ]
+                        members = [m.text.strip() for m in members_elem.findall("member") if m.text]
                     obj = {
                         "name": group.get("name"),
                         "protocol": "any",
@@ -305,12 +303,8 @@ class PaloAltoParser(VendorParser):
 
                 log_start = entry.find("log-start")
                 log_end = entry.find("log-end")
-                policy["log_start"] = (
-                    log_start is not None and log_start.text == "yes"
-                )
-                policy["log_end"] = (
-                    log_end is not None and log_end.text == "yes"
-                )
+                policy["log_start"] = log_start is not None and log_start.text == "yes"
+                policy["log_end"] = log_end is not None and log_end.text == "yes"
 
                 desc_elem = entry.find("description")
                 if desc_elem is not None and desc_elem.text:
@@ -318,9 +312,7 @@ class PaloAltoParser(VendorParser):
 
                 tag_elem = entry.find("tag")
                 if tag_elem is not None:
-                    policy["tags"] = [
-                        m.text.strip() for m in tag_elem.findall("member") if m.text
-                    ]
+                    policy["tags"] = [m.text.strip() for m in tag_elem.findall("member") if m.text]
 
                 policies.append(policy)
 
@@ -442,9 +434,7 @@ class PaloAltoParser(VendorParser):
 
             network = zone_elem.find("network")
             if network is not None:
-                zone["interfaces"] = [
-                    m.text.strip() for m in network.findall("member") if m.text
-                ]
+                zone["interfaces"] = [m.text.strip() for m in network.findall("member") if m.text]
 
             zones.append(zone)
 

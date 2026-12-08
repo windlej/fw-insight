@@ -125,6 +125,55 @@ def compile_addresses(addresses: tuple[str, ...]) -> RangeSet:
     return RangeSet(merged, frozenset(tokens))
 
 
+# Well-known port names as written by Cisco ASA (and generally IANA).
+_PORT_NAMES = {
+    "ftp-data": 20,
+    "ftp": 21,
+    "ssh": 22,
+    "telnet": 23,
+    "smtp": 25,
+    "domain": 53,
+    "tftp": 69,
+    "www": 80,
+    "http": 80,
+    "kerberos": 88,
+    "pop3": 110,
+    "sunrpc": 111,
+    "nntp": 119,
+    "ntp": 123,
+    "netbios-ns": 137,
+    "netbios-dgm": 138,
+    "netbios-ssn": 139,
+    "imap4": 143,
+    "snmp": 161,
+    "snmptrap": 162,
+    "bgp": 179,
+    "ldap": 389,
+    "https": 443,
+    "isakmp": 500,
+    "syslog": 514,
+    "rsh": 514,
+    "lpd": 515,
+    "ldaps": 636,
+    "imap4s": 993,
+    "pop3s": 995,
+    "radius": 1645,
+    "radius-acct": 1646,
+    "sqlnet": 1521,
+    "h323": 1720,
+    "pptp": 1723,
+    "nfs": 2049,
+    "ctiqbe": 2748,
+    "sip": 5060,
+    "aol": 5190,
+    "citrix-ica": 1494,
+}
+
+
+def _port_number(token: str) -> int:
+    return _PORT_NAMES[token] if token in _PORT_NAMES else int(token)
+
+
 def _port_ranges(port: str) -> list[tuple[int, int]] | None:
     """Parse one port spec. Returns None for specs we can't evaluate numerically."""
     p = port.strip().lower()
@@ -132,21 +181,22 @@ def _port_ranges(port: str) -> list[tuple[int, int]] | None:
         return [(0, 65535)]
     try:
         if p.startswith("lt_"):
-            return [(0, int(p[3:]) - 1)]
+            return [(0, _port_number(p[3:]) - 1)]
         if p.startswith("gt_"):
-            return [(int(p[3:]) + 1, 65535)]
+            return [(_port_number(p[3:]) + 1, 65535)]
         if p.startswith("neq_"):
-            n = int(p[4:])
+            n = _port_number(p[4:])
             return [r for r in ((0, n - 1), (n + 1, 65535)) if r[0] <= r[1]]
         # FortiGate "dst[:src]" and plain ranges "1000-2000" / "1000 2000"
-        p = p.split(":", 1)[0]
+        if p not in _PORT_NAMES:
+            p = p.split(":", 1)[0]
         for sep in ("-", " "):
-            if sep in p:
-                lo, hi = (int(x) for x in p.split(sep, 1))
+            if sep in p and p not in _PORT_NAMES:
+                lo, hi = (_port_number(x.strip()) for x in p.split(sep, 1))
                 return [(min(lo, hi), max(lo, hi))]
-        n = int(p)
+        n = _port_number(p)
         return [(n, n)]
-    except ValueError:
+    except (ValueError, KeyError):
         return None
 
 

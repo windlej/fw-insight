@@ -20,7 +20,8 @@ engine = create_engine(f"sqlite:///{DB_PATH}", echo=False)
 def init_db():
     """Create tables if they don't exist."""
     with engine.begin() as conn:
-        conn.execute(text("""
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY,
                 vendor TEXT NOT NULL,
@@ -41,8 +42,10 @@ def init_db():
                 finding_counts TEXT DEFAULT '{}',
                 created_at TEXT DEFAULT (datetime('now'))
             )
-        """))
-        conn.execute(text("""
+        """)
+        )
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS findings (
                 id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL REFERENCES sessions(id),
@@ -56,18 +59,23 @@ def init_db():
                 "references" TEXT DEFAULT '[]',
                 related_entity_ids TEXT DEFAULT '[]'
             )
-        """))
-        conn.execute(text("""
+        """)
+        )
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS raw_configs (
                 session_id TEXT PRIMARY KEY REFERENCES sessions(id),
                 raw_content BLOB,
                 raw_filename TEXT
             )
-        """))
+        """)
+        )
     logger.info("Database initialized at %s", DB_PATH)
 
 
-def save_session(session_data: dict, findings: list[dict], raw_content: bytes | None, raw_filename: str | None) -> str:
+def save_session(
+    session_data: dict, findings: list[dict], raw_content: bytes | None, raw_filename: str | None
+) -> str:
     """Save a session and its findings to the database.
 
     Returns the session ID.
@@ -212,10 +220,14 @@ def save_session(session_data: dict, findings: list[dict], raw_content: bytes | 
 def get_session(session_id: str) -> dict | None:
     """Get a session by ID."""
     with DBSession(engine) as db:
-        row = db.execute(
-            text("SELECT * FROM sessions WHERE id = :id"),
-            {"id": session_id},
-        ).mappings().fetchone()
+        row = (
+            db.execute(
+                text("SELECT * FROM sessions WHERE id = :id"),
+                {"id": session_id},
+            )
+            .mappings()
+            .fetchone()
+        )
 
     if row is None:
         return None
@@ -245,12 +257,18 @@ def get_session(session_id: str) -> dict | None:
 def list_sessions() -> list[dict]:
     """List all sessions (summary columns only; rule blobs are never parsed)."""
     with DBSession(engine) as db:
-        rows = db.execute(text("""
+        rows = (
+            db.execute(
+                text("""
             SELECT id, vendor, vendor_version, hostname, parsed_at, source_filename,
                    source_checksum, labels, health_score, finding_counts, created_at,
                    json_array_length(security_policies) AS rule_count
             FROM sessions ORDER BY created_at DESC
-        """)).mappings().fetchall()
+        """)
+            )
+            .mappings()
+            .fetchall()
+        )
 
     return [
         {
@@ -274,16 +292,20 @@ def list_sessions() -> list[dict]:
 def get_findings(session_id: str) -> list[dict]:
     """Get findings for a session."""
     with DBSession(engine) as db:
-        rows = db.execute(
-            text("""
+        rows = (
+            db.execute(
+                text("""
                 SELECT * FROM findings WHERE session_id = :sid
                 ORDER BY CASE severity
                     WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
                     WHEN 'low' THEN 3 ELSE 4 END,
                     check_id
             """),
-            {"sid": session_id},
-        ).mappings().fetchall()
+                {"sid": session_id},
+            )
+            .mappings()
+            .fetchall()
+        )
 
     return [
         {

@@ -1,6 +1,5 @@
 """Tests for core.analysis engine and registry."""
 
-
 from core.analysis.engine import AnalysisEngine
 from core.analysis.registry import _CHECK_REGISTRY, check, get_checks, run_checks
 from core.models import (

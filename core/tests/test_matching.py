@@ -61,5 +61,11 @@ class TestServices:
         assert svcs(("tcp", ["8000-9000:1024-65535"])).contains(svcs(("tcp", ["8443"])))
 
     def test_named_port_is_opaque(self):
-        assert svcs(("tcp", ["www"])).contains(svcs(("tcp", ["www"])))
-        assert not svcs(("tcp", ["1-65535"])).contains(svcs(("tcp", ["www"])))
+        assert svcs(("tcp", ["custom-app"])).contains(svcs(("tcp", ["custom-app"])))
+        assert not svcs(("tcp", ["1-65535"])).contains(svcs(("tcp", ["custom-app"])))
+
+    def test_asa_named_ports(self):
+        assert svcs(("tcp", ["lt_1024"])).contains(svcs(("tcp", ["www"])))
+        assert svcs(("tcp", ["80"])).contains(svcs(("tcp", ["www"])))
+        assert svcs(("tcp", ["www-https"])).contains(svcs(("tcp", ["https"])))
+        assert not svcs(("tcp", ["https"])).contains(svcs(("tcp", ["www"])))

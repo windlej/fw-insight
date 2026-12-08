@@ -33,23 +33,27 @@ def check(
         references: List of RFC/best-practice references
         vendor: If set, only runs for this vendor. None = all vendors.
     """
+
     def decorator(func: Callable) -> Callable:
-        _CHECK_REGISTRY.append({
-            "id": id,
-            "severity": severity,
-            "title": title,
-            "description": description,
-            "category": category,
-            "references": references or [],
-            "vendor": vendor,
-            "func": func,
-        })
+        _CHECK_REGISTRY.append(
+            {
+                "id": id,
+                "severity": severity,
+                "title": title,
+                "description": description,
+                "category": category,
+                "references": references or [],
+                "vendor": vendor,
+                "func": func,
+            }
+        )
 
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             return func(*args, **kwargs)
 
         return wrapper
+
     return decorator
 
 
@@ -58,13 +62,11 @@ def get_checks(vendor: str | None = None) -> list[dict[str, Any]]:
     global _registry_loaded
     if not _registry_loaded:
         from core.analysis import checks as _  # noqa: F401
+
         _registry_loaded = True
     if vendor is None:
         return list(_CHECK_REGISTRY)
-    return [
-        c for c in _CHECK_REGISTRY
-        if c["vendor"] is None or c["vendor"] == vendor
-    ]
+    return [c for c in _CHECK_REGISTRY if c["vendor"] is None or c["vendor"] == vendor]
 
 
 def run_checks(session: Session) -> list[Finding]:

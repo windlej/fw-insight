@@ -40,6 +40,7 @@ def report(file, vendor, fmt, output):
     else:
         output_path = output or "fw-insight-report.json"
         import json
+
         output_data = {
             "session": session_dict,
             "findings": findings,

@@ -69,7 +69,7 @@ class TestFortinetParser:
 
     def test_parse_quoted_values(self):
         parser = FortinetParser()
-        config = '''
+        config = """
 config firewall address
     edit "my-address"
         set type ipmask
@@ -77,7 +77,7 @@ config firewall address
         set comment "test comment"
     next
 end
-'''
+"""
         ast = parser.parse(config)
         assert len(ast["address_objects"]) == 1
         assert ast["address_objects"][0]["_name"] == "my-address"
@@ -179,7 +179,8 @@ class TestFortinetNormalizer:
         session = Session.model_validate(session_data)
 
         any_any = [
-            p for p in session.security_policies
+            p
+            for p in session.security_policies
             if "any" in p.source.addresses
             and "any" in p.destination.addresses
             and p.action == "allow"
@@ -219,10 +220,7 @@ class TestFortinetNormalizer:
 
         assert len(session.nat_rules) > 0
 
-        dst_nat = [
-            r for r in session.nat_rules
-            if r.type == "destination_nat"
-        ]
+        dst_nat = [r for r in session.nat_rules if r.type == "destination_nat"]
         assert len(dst_nat) >= 1
 
     def test_normalize_port_range(self):
@@ -243,10 +241,7 @@ class TestFortinetNormalizer:
         session_data = normalize_fortinet(ast)
         session = Session.model_validate(session_data)
 
-        internet_rdp = [
-            p for p in session.security_policies
-            if p.name == "Allow-Internet-RDP"
-        ]
+        internet_rdp = [p for p in session.security_policies if p.name == "Allow-Internet-RDP"]
         assert len(internet_rdp) == 1
         assert internet_rdp[0].source.addresses == ["any"]
         assert "10.10.100.20/32" in internet_rdp[0].destination.addresses

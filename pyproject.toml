@@ -49,6 +49,8 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP"]
+# str+Enum (not StrEnum) is deliberate: StrEnum changes str() output.
+ignore = ["UP042", "E501"]  # line length is owned by `ruff format`
 
 [tool.mypy]
 python_version = "3.12"

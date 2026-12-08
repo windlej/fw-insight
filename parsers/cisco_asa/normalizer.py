@@ -11,6 +11,8 @@ Maps ASA-specific fields to the canonical data model:
 - object-group members -> flattened address/service references
 """
 
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -276,6 +278,7 @@ def _normalize_policies(
     global_position = 0
 
     known_zones = {i["zone"] for i in iface_name_map.values() if i.get("zone")}
+    seen_ids: set[str] = set()
     ag_by_name: dict[str, dict] = {}
     for ag in access_groups:
         ag_by_name[ag["name"]] = ag
@@ -318,8 +321,12 @@ def _normalize_policies(
                 action = "deny"
 
             canonical = {
-                "id": f"{acl_name}-{global_position}",
-                "name": entry.get("name") or f"{acl_name} #{entry.get('line') or acl_index}",
+                "id": _ace_id(acl_name, entry, seen_ids),
+                # The ACE text is how ASA engineers recognise a rule, and unlike a
+                # position-based label it stays stable across insertions.
+                "name": entry.get("name") or entry.get("text") or f"{acl_name} #{acl_index}",
+                "description": entry.get("remark"),
+                "schedule": entry.get("time_range"),
                 "position": global_position,
                 "rulebase": acl_name,
                 "source": RuleEndpoint(
@@ -332,7 +339,7 @@ def _normalize_policies(
                 ),
                 "services": services,
                 "action": action,
-                "enabled": True,
+                "enabled": not entry.get("inactive", False),
                 "logging": {
                     "log_start": False,
                     "log_end": entry.get("logging", False),
@@ -343,6 +350,23 @@ def _normalize_policies(
             policies.append(SecurityPolicy(**canonical).model_dump())
 
     return policies
+
+
+def _ace_id(acl_name: str, entry: dict[str, Any], seen: set[str]) -> str:
+    """Stable rule ID derived from ACE content.
+
+    ASA ACEs have no identity of their own; a position-based ID renumbers every
+    later rule when one is inserted, which makes config diffs useless. Hashing
+    the content keeps IDs stable across insertions and reorders.
+    """
+    content = {k: v for k, v in entry.items() if k not in ("line", "remark", "text")}
+    digest = hashlib.sha1(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
+    base = f"{acl_name}-{digest[:10]}"
+    rule_id, n = base, 2
+    while rule_id in seen:
+        rule_id, n = f"{base}-{n}", n + 1
+    seen.add(rule_id)
+    return rule_id
 
 
 def _resolve_ace_address(
@@ -365,6 +389,7 @@ def _resolve_ace_address(
         parts = value.split()
         if len(parts) == 2:
             from parsers.cisco_asa.parser import CiscoASAParser
+
             parser = CiscoASAParser()
             cidr = parser._netmask_to_cidr(parts[1])
             if cidr is not None:
@@ -392,7 +417,9 @@ def _resolve_ace_service(
             op = dst_port.get("op", "eq")
             val = dst_port.get("value", "")
             if op in ("eq", "lt", "gt", "neq"):
-                return [ServiceRef(protocol=protocol, ports=[f"{op}_{val}"] if op != "eq" else [val])]
+                return [
+                    ServiceRef(protocol=protocol, ports=[f"{op}_{val}"] if op != "eq" else [val])
+                ]
             elif op == "range":
                 return [ServiceRef(protocol=protocol, ports=[val])]
 
@@ -518,6 +545,7 @@ def _parse_inline_address(spec: str) -> dict | None:
     if len(parts) == 2:
         ip, mask = parts
         from parsers.cisco_asa.parser import CiscoASAParser
+
         parser = CiscoASAParser()
         cidr = parser._netmask_to_cidr(mask)
         if cidr is not None:

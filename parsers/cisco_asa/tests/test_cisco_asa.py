@@ -18,7 +18,9 @@ class TestCiscoASAParser:
         assert ast["system"]["hostname"] == "asa-vm-01"
         assert ast["system"]["version"] == "9.12(4)"
         assert len(ast["interfaces"]) == 2
-        assert len(ast["address_objects"]) == 3  # 3 unique objects (WEB_SERVER, DB_SERVER, INTERNAL_SUBNET)
+        assert (
+            len(ast["address_objects"]) == 3
+        )  # 3 unique objects (WEB_SERVER, DB_SERVER, INTERNAL_SUBNET)
         assert len(ast["address_groups"]) == 0
         assert len(ast["service_groups"]) == 0
         assert len(ast["access_lists"]) == 1
@@ -275,7 +277,8 @@ class TestCiscoASANormalizer:
         session = Session.model_validate(session_data)
 
         dns_rules = [
-            p for p in session.security_policies
+            p
+            for p in session.security_policies
             if any("53" in port for s in p.services for port in s.ports)
         ]
         assert len(dns_rules) >= 1
@@ -334,10 +337,10 @@ class TestAccessGroupBinding:
         }
 
     def test_rule_names_are_readable(self):
-        # regression: names rendered as "OUTSIDE-IN rule None"
+        # regression: names rendered as "OUTSIDE-IN rule None"; now the ACE text
         session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
         assert all("None" not in (p.name or "") for p in session.security_policies)
-        assert session.security_policies[0].name == "OUTSIDE-IN #1"
+        assert session.security_policies[0].name.startswith("permit tcp any")
 
     def test_outbound_and_global_access_groups(self):
         config = """ASA Version 9.16(1)
@@ -363,3 +366,44 @@ access-group GLOBAL global
         session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
         result = AnalysisEngine().analyze(session)
         assert not [f for f in result.findings if f.check_id in ("FW-005", "FW-006", "FW-007")]
+
+
+def test_inserting_an_ace_diffs_as_one_addition():
+    # regression: IDs were position-based, so one inserted ACE renumbered (and
+    # "modified") every later rule in the diff
+    from core.diff import diff_sessions
+
+    base = (FIXTURES_DIR / "config-medium.conf").read_text()
+    first_ace = next(
+        line for line in base.splitlines() if line.startswith("access-list OUTSIDE-IN")
+    )
+    inserted = base.replace(
+        first_ace,
+        "access-list OUTSIDE-IN extended permit tcp any host 172.16.0.99 eq 8443\n" + first_ace,
+        1,
+    )
+    diff = diff_sessions(_asa_session(base), _asa_session(inserted))
+    assert len(diff.added_rules) == 1
+    assert diff.removed_rules == [] and diff.modified_rules == []
+
+
+def test_ace_options_remark_inactive_time_range_log():
+    config = """ASA Version 9.16(1)
+hostname fw
+access-list IN remark Web servers
+access-list IN extended permit tcp any host 10.0.0.5 eq 443 log 6 interval 300
+access-list IN extended permit tcp any host 10.0.0.6 eq 22 inactive
+access-list IN extended permit tcp any host 10.0.0.7 eq 80 time-range BUSINESS
+access-list IN extended deny ip any any log disable
+"""
+    rules = _asa_session(config).security_policies
+    assert len(rules) == 4
+    web, ssh, http, deny = rules
+    assert web.description == "Web servers"
+    assert web.logging["log_end"] is True
+    assert web.destination.addresses == ["10.0.0.5/32"]
+    assert [(s.protocol, s.ports) for s in web.services] == [("tcp", ["443"])]
+    assert ssh.enabled is False
+    assert http.schedule == "BUSINESS"
+    assert http.destination.addresses == ["10.0.0.7/32"]
+    assert deny.logging["log_end"] is False

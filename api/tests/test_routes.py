@@ -36,7 +36,15 @@ def saved_session_id():
         "labels": {},
         "metadata": {},
         "security_policies": [
-            {"id": "1", "name": "allow-all", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["any"]}, "services": [{"protocol": "any"}], "action": "allow"}
+            {
+                "id": "1",
+                "name": "allow-all",
+                "position": 1,
+                "source": {"addresses": ["any"]},
+                "destination": {"addresses": ["any"]},
+                "services": [{"protocol": "any"}],
+                "action": "allow",
+            }
         ],
         "nat_rules": [],
         "interfaces": [],
@@ -47,7 +55,15 @@ def saved_session_id():
         "finding_counts": {"high": 1},
     }
     findings = [
-        {"check_id": "FW-001", "severity": "high", "category": "security", "title": "Any-Any", "description": "desc", "entity_id": "1", "entity_type": "security_policy"}
+        {
+            "check_id": "FW-001",
+            "severity": "high",
+            "category": "security",
+            "title": "Any-Any",
+            "description": "desc",
+            "entity_id": "1",
+            "entity_type": "security_policy",
+        }
     ]
     sid = save_session(session_data, findings, None, "test-fixture.xml")
     return sid
@@ -200,7 +216,15 @@ class TestDiffRoutes:
             "vendor": "paloalto",
             "parsed_at": "2024-01-01T00:00:00Z",
             "security_policies": [
-                {"id": "1", "name": "rule-a", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["10.0.0.1"]}, "services": [{"protocol": "any"}], "action": "allow"}
+                {
+                    "id": "1",
+                    "name": "rule-a",
+                    "position": 1,
+                    "source": {"addresses": ["any"]},
+                    "destination": {"addresses": ["10.0.0.1"]},
+                    "services": [{"protocol": "any"}],
+                    "action": "allow",
+                }
             ],
             "address_objects": [],
             "nat_rules": [],
@@ -212,7 +236,15 @@ class TestDiffRoutes:
             "vendor": "paloalto",
             "parsed_at": "2024-01-01T00:00:00Z",
             "security_policies": [
-                {"id": "1", "name": "rule-a", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["10.0.0.2"]}, "services": [{"protocol": "any"}], "action": "deny"}
+                {
+                    "id": "1",
+                    "name": "rule-a",
+                    "position": 1,
+                    "source": {"addresses": ["any"]},
+                    "destination": {"addresses": ["10.0.0.2"]},
+                    "services": [{"protocol": "any"}],
+                    "action": "deny",
+                }
             ],
             "address_objects": [],
             "nat_rules": [],
@@ -259,13 +291,22 @@ def test_findings_ordered_by_severity_rank(client):
     sid = save_session(
         {"vendor": "paloalto", "source_checksum": "order-test", "security_policies": []},
         [
-            {"check_id": "A", "severity": sev, "description": "d", "entity_id": "1",
-             "entity_type": "security_policy"}
+            {
+                "check_id": "A",
+                "severity": sev,
+                "description": "d",
+                "entity_id": "1",
+                "entity_type": "security_policy",
+            }
             for sev in ("low", "medium", "info", "critical", "high")
         ],
         None,
         None,
     )
     assert [f["severity"] for f in get_findings(sid)] == [
-        "critical", "high", "medium", "low", "info",
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
     ]

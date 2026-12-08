@@ -22,10 +22,12 @@ def export_session(
     findings = get_findings(session_id)
 
     if format == "json":
-        return JSONResponse(content={
-            "session": session,
-            "findings": findings,
-        })
+        return JSONResponse(
+            content={
+                "session": session,
+                "findings": findings,
+            }
+        )
 
     if format == "pdf":
         raw_config = get_raw_config(session_id)
@@ -42,5 +44,7 @@ def export_session(
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="fw-insight-{session_id[:8]}.pdf"'},
+            headers={
+                "Content-Disposition": f'attachment; filename="fw-insight-{session_id[:8]}.pdf"'
+            },
         )

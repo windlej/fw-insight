@@ -48,11 +48,12 @@ def normalize_paloalto(ast: dict[str, Any]) -> dict[str, Any]:
         "address_objects": addr_objects,
         "service_objects": svc_objects,
         "metadata": {
-            "vsys_list": list(set(
-                obj.get("vsys", "vsys1")
-                for obj in ast.get("address_objects", [])
-                + ast.get("service_objects", [])
-            )),
+            "vsys_list": list(
+                set(
+                    obj.get("vsys", "vsys1")
+                    for obj in ast.get("address_objects", []) + ast.get("service_objects", [])
+                )
+            ),
         },
     }
 
@@ -131,10 +132,12 @@ def _resolve_services(raw_svcs: list[str], svc_map: dict) -> list[ServiceRef]:
             if obj.get("members"):
                 resolved.extend(_resolve_services(obj["members"], svc_map))
             else:
-                resolved.append(ServiceRef(
-                    protocol=obj.get("protocol", "tcp"),
-                    ports=obj.get("ports", []),
-                ))
+                resolved.append(
+                    ServiceRef(
+                        protocol=obj.get("protocol", "tcp"),
+                        ports=obj.get("ports", []),
+                    )
+                )
         else:
             resolved.append(ServiceRef(protocol="any", ports=[svc]))
     return resolved or [ServiceRef(protocol="any")]
@@ -214,9 +217,13 @@ def _normalize_nat_rules(
             "name": raw.get("name"),
             "position": raw["position"],
             "type": rule_type,
-            "original_source": ", ".join(_resolve_addresses(orig_src, addr_map)) if orig_src != ["any"] else None,
+            "original_source": ", ".join(_resolve_addresses(orig_src, addr_map))
+            if orig_src != ["any"]
+            else None,
             "translated_source": ", ".join(translated_src) if translated_src else None,
-            "original_destination": ", ".join(_resolve_addresses(orig_dst, addr_map)) if orig_dst != ["any"] else None,
+            "original_destination": ", ".join(_resolve_addresses(orig_dst, addr_map))
+            if orig_dst != ["any"]
+            else None,
             "translated_destination": ", ".join(translated_dst) if translated_dst else None,
             "enabled": raw.get("enabled", True),
             "vendor_raw": raw.get("vendor_raw", {}),

@@ -47,13 +47,23 @@ class TestNormalize:
         content = b"test config content"
         result = normalize("test", {}, source_content=content)
         import hashlib
+
         expected = hashlib.sha256(content).hexdigest()
         assert result.source_checksum == expected
 
     def test_max_rules_exceeded(self):
         from core.constants import MAX_RULES
+
         policies = [
-            {"id": str(i), "name": f"rule-{i}", "position": i, "source": {}, "destination": {}, "services": [], "action": "allow"}
+            {
+                "id": str(i),
+                "name": f"rule-{i}",
+                "position": i,
+                "source": {},
+                "destination": {},
+                "services": [],
+                "action": "allow",
+            }
             for i in range(MAX_RULES + 1)
         ]
         ast = {"security_policies": policies}

@@ -17,6 +17,7 @@
    ```python
    from parsers.base import VendorParser, VendorAST, ParseError
 
+
    class MyVendorParser(VendorParser):
        VENDOR_ID = "myvendor"
 

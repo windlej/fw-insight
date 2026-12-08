@@ -1,6 +1,5 @@
 """Tests for core.models."""
 
-
 from core.models import (
     AddressObject,
     AnalysisResult,
@@ -152,10 +151,13 @@ class TestSession:
         assert s.nat_rules == []
 
     def test_rule_count(self):
-        s = Session(vendor="fortinet", security_policies=[
-            SecurityPolicy(id="1", position=1),
-            SecurityPolicy(id="2", position=2),
-        ])
+        s = Session(
+            vendor="fortinet",
+            security_policies=[
+                SecurityPolicy(id="1", position=1),
+                SecurityPolicy(id="2", position=2),
+            ],
+        )
         assert s.rule_count == 2
 
     def test_with_hostname(self):
@@ -166,7 +168,13 @@ class TestSession:
 
 class TestFinding:
     def test_defaults(self):
-        f = Finding(check_id="FW-001", title="Test", description="desc", entity_id="1", entity_type="security_policy")
+        f = Finding(
+            check_id="FW-001",
+            title="Test",
+            description="desc",
+            entity_id="1",
+            entity_type="security_policy",
+        )
         assert f.severity == Severity.INFO
         assert f.category == Category.SECURITY
         assert f.references == []
@@ -186,36 +194,84 @@ class TestAnalysisResult:
         assert r.health_score == 100
 
     def test_health_score_with_findings(self):
-        r = AnalysisResult(session_id="abc", findings=[
-            Finding(check_id="FW-001", severity=Severity.HIGH, title="t", description="d", entity_id="1", entity_type="security_policy"),
-        ])
+        r = AnalysisResult(
+            session_id="abc",
+            findings=[
+                Finding(
+                    check_id="FW-001",
+                    severity=Severity.HIGH,
+                    title="t",
+                    description="d",
+                    entity_id="1",
+                    entity_type="security_policy",
+                ),
+            ],
+        )
         r.calculate_health_score()
         assert r.health_score < 100
 
     def test_compute_finding_counts(self):
-        r = AnalysisResult(session_id="abc", findings=[
-            Finding(check_id="FW-001", severity=Severity.HIGH, title="t1", description="d", entity_id="1", entity_type="security_policy"),
-            Finding(check_id="FW-002", severity=Severity.HIGH, title="t2", description="d", entity_id="2", entity_type="security_policy"),
-            Finding(check_id="FW-003", severity=Severity.MEDIUM, title="t3", description="d", entity_id="3", entity_type="security_policy"),
-        ])
+        r = AnalysisResult(
+            session_id="abc",
+            findings=[
+                Finding(
+                    check_id="FW-001",
+                    severity=Severity.HIGH,
+                    title="t1",
+                    description="d",
+                    entity_id="1",
+                    entity_type="security_policy",
+                ),
+                Finding(
+                    check_id="FW-002",
+                    severity=Severity.HIGH,
+                    title="t2",
+                    description="d",
+                    entity_id="2",
+                    entity_type="security_policy",
+                ),
+                Finding(
+                    check_id="FW-003",
+                    severity=Severity.MEDIUM,
+                    title="t3",
+                    description="d",
+                    entity_id="3",
+                    entity_type="security_policy",
+                ),
+            ],
+        )
         r.compute_finding_counts()
         assert r.finding_counts == {"high": 2, "medium": 1}
 
     def test_health_score_normalized_by_total_rules(self):
         # regression: score was normalized by *flagged* rules only, so one low
         # finding in a 100-rule policy scored the same as in a 1-rule policy
-        f = [Finding(severity=Severity.LOW, description="d", entity_id="1", entity_type="security_policy")]
-        small = AnalysisResult(session_id="a", findings=list(f)).calculate_health_score(rule_count=1)
-        large = AnalysisResult(session_id="b", findings=list(f)).calculate_health_score(rule_count=100)
+        f = [
+            Finding(
+                severity=Severity.LOW, description="d", entity_id="1", entity_type="security_policy"
+            )
+        ]
+        small = AnalysisResult(session_id="a", findings=list(f)).calculate_health_score(
+            rule_count=1
+        )
+        large = AnalysisResult(session_id="b", findings=list(f)).calculate_health_score(
+            rule_count=100
+        )
         assert large > small
         assert large >= 99
 
     def test_health_score_capped_by_worst_severity(self):
         def score(sev):
-            r = AnalysisResult(session_id="a", findings=[
-                Finding(severity=sev, description="d", entity_id="1", entity_type="security_policy"),
-            ])
+            r = AnalysisResult(
+                session_id="a",
+                findings=[
+                    Finding(
+                        severity=sev, description="d", entity_id="1", entity_type="security_policy"
+                    ),
+                ],
+            )
             return r.calculate_health_score(rule_count=1000)
+
         assert score(Severity.CRITICAL) < 40
         assert 40 <= score(Severity.HIGH) < 70
         assert score(Severity.MEDIUM) < 90
