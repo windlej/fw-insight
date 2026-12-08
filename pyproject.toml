@@ -35,6 +35,10 @@ fw-insight = "cli.main:cli"
 
 [tool.setuptools.packages.find]
 include = ["core*", "parsers*", "api*", "cli*", "report*"]
+exclude = ["*.tests", "*.tests.*"]
+
+[tool.setuptools.package-data]
+report = ["*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["core", "parsers", "api"]

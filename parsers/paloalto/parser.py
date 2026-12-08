@@ -19,6 +19,17 @@ logger = logging.getLogger(__name__)
 NS = {"ns": "http://mcafee.com/ns/1.0"}
 
 
+# Uploaded configs are untrusted: never resolve entities, load DTDs or touch the
+# network (XXE / entity-expansion hardening, independent of lxml version defaults).
+_SAFE_XML_PARSER = etree.XMLParser(
+    resolve_entities=False,
+    no_network=True,
+    load_dtd=False,
+    huge_tree=False,
+    remove_comments=True,
+)
+
+
 class PaloAltoParser(VendorParser):
     """Parser for Palo Alto PAN-OS XML configuration exports."""
 
@@ -40,7 +51,7 @@ class PaloAltoParser(VendorParser):
             raw_config = raw_config.encode("utf-8")
 
         try:
-            root = etree.fromstring(raw_config)
+            root = etree.fromstring(raw_config, parser=_SAFE_XML_PARSER)
         except etree.XMLSyntaxError as e:
             raise ParseError(f"Invalid XML: {e}")
 

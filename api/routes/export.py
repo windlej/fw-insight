@@ -1,7 +1,7 @@
 """Export routes - GET /api/v1/sessions/{id}/export."""
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from api.storage import get_findings, get_raw_config, get_session
 from report.generator import generate_pdf
@@ -29,8 +29,16 @@ def export_session(
 
     if format == "pdf":
         raw_config = get_raw_config(session_id)
-        pdf_bytes = generate_pdf(session, findings, raw_config)
-        from fastapi.responses import Response
+        try:
+            pdf_bytes = generate_pdf(session, findings, raw_config)
+        except OSError as e:
+            # WeasyPrint needs native Pango/GObject libraries (bundled in Docker).
+            raise HTTPException(
+                status_code=503,
+                detail="PDF export unavailable: system Pango libraries are missing "
+                "(macOS: 'brew install pango'; Debian/Ubuntu: 'apt install libpango-1.0-0 "
+                "libpangocairo-1.0-0'). JSON export still works.",
+            ) from e
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
