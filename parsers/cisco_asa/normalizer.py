@@ -143,9 +143,9 @@ def _normalize_address_objects(
             if m.startswith("@group:"):
                 members.append(m[7:])
             else:
-                obj = _parse_inline_address(m)
-                if obj:
-                    members.append(obj.get("name", m))
+                inline = _parse_inline_address(m)
+                if inline:
+                    members.append(inline.get("name", m))
                 else:
                     members.append(m)
 
@@ -280,8 +280,8 @@ def _normalize_policies(
     known_zones = {i["zone"] for i in iface_name_map.values() if i.get("zone")}
     seen_ids: set[str] = set()
     ag_by_name: dict[str, dict] = {}
-    for ag in access_groups:
-        ag_by_name[ag["name"]] = ag
+    for group in access_groups:
+        ag_by_name[group["name"]] = group
 
     for acl_name, entries in access_lists.items():
         ag = ag_by_name.get(acl_name)
@@ -462,7 +462,7 @@ def _normalize_interfaces(raw_interfaces: list[dict]) -> list[dict]:
 
 
 def _normalize_zones(raw_interfaces: list[dict]) -> list[dict]:
-    zones = []
+    zones: list[dict] = []
 
     for iface in raw_interfaces:
         zone_name = iface.get("zone")
@@ -512,7 +512,7 @@ def _normalize_nat_rules(
             "vendor_raw": raw,
         }
 
-        rules.append(NATRule(**rule).model_dump())
+        rules.append(NATRule.model_validate(rule).model_dump())
 
     for obj in raw_address_objects:
         nat_entries = obj.get("_nat", [])
@@ -534,7 +534,7 @@ def _normalize_nat_rules(
                 "vendor_raw": nat_entry,
             }
 
-            rules.append(NATRule(**rule).model_dump())
+            rules.append(NATRule.model_validate(rule).model_dump())
 
     return rules
 

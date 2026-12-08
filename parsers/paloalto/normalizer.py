@@ -118,7 +118,7 @@ _PREDEFINED_SERVICES: dict[str, list[ServiceRef]] = {
 
 
 def _resolve_services(raw_svcs: list[str], svc_map: dict) -> list[ServiceRef]:
-    resolved = []
+    resolved: list[ServiceRef] = []
     for svc in raw_svcs:
         if svc.lower() in ("any", "application-default"):
             # application-default means "the app's standard ports"; the

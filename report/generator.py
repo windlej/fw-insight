@@ -1,12 +1,26 @@
 """PDF report generator using WeasyPrint."""
 
 import logging
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-TEMPLATES_DIR = Path(__file__).parent / "templates"
-STYLES_FILE = TEMPLATES_DIR / ".." / "styles.css"
+
+class PdfUnavailableError(RuntimeError):
+    """WeasyPrint's native libraries (Pango/GObject) are not installed or not found."""
+
+
+def _pdf_help() -> str:
+    if sys.platform == "darwin":
+        return (
+            "PDF export needs Pango: run 'brew install pango' and start fw-insight with "
+            "DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib (the Makefile sets this)."
+        )
+    return (
+        "PDF export needs Pango (Debian/Ubuntu: 'apt install libpango-1.0-0 "
+        "libpangoft2-1.0-0'). The Docker image includes it."
+    )
 
 
 def generate_pdf(session: dict, findings: list[dict], raw_config: bytes | None = None) -> bytes:
@@ -20,7 +34,11 @@ def generate_pdf(session: dict, findings: list[dict], raw_config: bytes | None =
     Returns:
         PDF file bytes
     """
-    from weasyprint import HTML  # lazy: needs native Pango libs, only for PDF export
+    try:
+        # Imported lazily: it needs native Pango libs and only PDF export uses it.
+        from weasyprint import HTML
+    except OSError as e:
+        raise PdfUnavailableError(_pdf_help()) from e
 
     html_content = _build_report_html(session, findings)
     styles_path = Path(__file__).parent / "styles.css"

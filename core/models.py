@@ -137,6 +137,7 @@ class ServiceObject(PermissiveModel):
     name: str
     protocol: str = "tcp"
     ports: list[str] = Field(default_factory=list)
+    members: list[str] | None = None
     description: str | None = None
     vendor_raw: dict[str, Any] = Field(default_factory=dict)
 

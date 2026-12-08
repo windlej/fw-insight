@@ -164,7 +164,7 @@ class CiscoASAParser(VendorParser):
                 in_block = True
                 continue
 
-            if in_block and current_obj is not None:
+            if in_block and current_obj is not None and current_obj_type is not None:
                 if self._parse_object_line(current_obj, current_obj_type, stripped):
                     continue
 

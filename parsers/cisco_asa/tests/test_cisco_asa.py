@@ -340,7 +340,7 @@ class TestAccessGroupBinding:
         # regression: names rendered as "OUTSIDE-IN rule None"; now the ACE text
         session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
         assert all("None" not in (p.name or "") for p in session.security_policies)
-        assert session.security_policies[0].name.startswith("permit tcp any")
+        assert (session.security_policies[0].name or "").startswith("permit tcp any")
 
     def test_outbound_and_global_access_groups(self):
         config = """ASA Version 9.16(1)

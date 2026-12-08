@@ -342,4 +342,4 @@ def delete_session(session_id: str) -> bool:
         db.execute(text("DELETE FROM raw_configs WHERE session_id = :sid"), {"sid": session_id})
         result = db.execute(text("DELETE FROM sessions WHERE id = :sid"), {"sid": session_id})
         db.commit()
-        return result.rowcount > 0
+        return bool(result.rowcount)  # type: ignore[attr-defined]

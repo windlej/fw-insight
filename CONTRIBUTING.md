@@ -3,16 +3,17 @@
 ## Development Setup
 
 ```bash
-make dev       # Install Python + Node dependencies
-make test      # Run tests
-make lint      # Run linter + formatter
-make typecheck # Run type checker
+make install   # Create .venv, install Python + Node dependencies
+make run       # API (:8000, auto-reload) + UI (:5173)
+make seed      # Load the sample configs
+make check     # Everything CI runs: lint, typecheck, tests, web build
+make format    # Auto-fix lint and formatting
 ```
 
 ## Code Standards
 
-- **Python**: Black formatting, Ruff linting, MyPy type checking
-- **TypeScript**: ESLint + Prettier, strict mode
+- **Python**: `ruff format` + `ruff check`, mypy (`check_untyped_defs`)
+- **TypeScript**: strict mode; `npm run build` must type-check
 - **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`)
 
 ## Adding a New Vendor Parser
@@ -33,6 +34,6 @@ make typecheck # Run type checker
 ## Pull Requests
 
 - Include tests for new functionality
-- Run `make test && make lint` before submitting
+- Run `make check` before submitting
 - Update documentation if adding features
 - Keep PRs focused — one feature/fix per PR
