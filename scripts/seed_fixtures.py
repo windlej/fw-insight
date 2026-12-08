@@ -1,52 +1,52 @@
 #!/usr/bin/env python3
-"""Seed fixture data into the database for development."""
+"""Load every vendor's sample configs into the local database for development.
 
-import os
+Usage: python scripts/seed_fixtures.py   (or: make seed)
+"""
+
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
-from api.storage import init_db, save_session
-from core.analysis.engine import AnalysisEngine
-from core.normalizer import normalize
-from parsers.paloalto.parser import PaloAltoParser
+from api.storage import init_db, save_session  # noqa: E402
+from core.analysis.engine import AnalysisEngine  # noqa: E402
+from core.normalizer import normalize  # noqa: E402
+from parsers import auto_detect_vendor, get_parser  # noqa: E402
 
 
-def main():
+def main() -> None:
     init_db()
-    parser = PaloAltoParser()
     engine = AnalysisEngine()
+    fixtures = sorted(ROOT.glob("parsers/*/tests/fixtures/config-*"))
 
-    fixtures = [
-        'parsers/paloalto/tests/fixtures/config-minimal.xml',
-        'parsers/paloalto/tests/fixtures/config-medium.xml',
-        'parsers/paloalto/tests/fixtures/config-complex.xml',
-    ]
-
-    for fixture_path in fixtures:
-        full_path = os.path.join(os.path.dirname(__file__), '..', fixture_path)
-        if not os.path.exists(full_path):
-            print(f"Skipping missing fixture: {full_path}")
+    for path in fixtures:
+        raw = path.read_bytes()
+        vendor = auto_detect_vendor(raw)
+        if vendor is None:
+            print(f"skip   {path.relative_to(ROOT)} (vendor not detected)")
             continue
-
-        raw_content = open(full_path, 'rb').read()
-        ast = parser.parse(raw_content)
-        session_data = parser.normalize(ast)
-
-        session = normalize('paloalto', session_data, source_filename=fixture_path, source_content=raw_content)
+        parser = get_parser(vendor)
+        session = normalize(
+            vendor,
+            parser.normalize(parser.parse(raw)),
+            source_filename=path.name,
+            source_content=raw,
+        )
         result = engine.analyze(session)
 
-        session_dict = session.model_dump()
-        session_dict['health_score'] = result.health_score
-        session_dict['finding_counts'] = result.finding_counts
+        session_dict = session.model_dump(mode="json")
+        session_dict["health_score"] = result.health_score
+        session_dict["finding_counts"] = result.finding_counts
+        findings = [f.model_dump(mode="json") for f in result.findings]
 
-        findings = [f.model_dump() for f in result.findings]
+        save_session(session_dict, findings, raw, path.name)
+        print(
+            f"loaded {path.relative_to(ROOT)}: {vendor}, {session.rule_count} rules, "
+            f"health {result.health_score}"
+        )
 
-        session_id = save_session(session_dict, findings, raw_content, fixture_path)
-        print(f"Loaded {fixture_path} → session {session_id[:8]}... ({session.rule_count} rules, health: {result.health_score})")
 
-    print("Done.")
-
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

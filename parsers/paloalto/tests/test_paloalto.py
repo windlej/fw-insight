@@ -114,7 +114,8 @@ class TestPaloAltoNormalizer:
         session = Session.model_validate(session_data)
 
         any_any = [
-            p for p in session.security_policies
+            p
+            for p in session.security_policies
             if "any" in p.source.addresses
             and "any" in p.destination.addresses
             and p.action == "allow"
@@ -124,3 +125,35 @@ class TestPaloAltoNormalizer:
 
         disabled = [p for p in session.security_policies if not p.enabled]
         assert len(disabled) == 1
+
+
+class TestAppIdAndUsers:
+    CONFIG = """<config><devices><entry name="localhost.localdomain"><vsys><entry name="vsys2">
+<rulebase><security><rules>
+<entry name="web"><from><member>trust</member></from><to><member>any</member></to>
+<source><member>any</member></source><destination><member>any</member></destination>
+<source-user><member>corp\\alice</member></source-user>
+<application><member>ssl</member><member>web-browsing</member></application>
+<service><member>service-https</member></service><action>allow</action></entry>
+</rules></security></rulebase></entry></vsys></entry></devices></config>"""
+
+    def _rule(self):
+        parser = PaloAltoParser()
+        session = Session.model_validate(normalize_paloalto(parser.parse(self.CONFIG)))
+        return session.security_policies[0]
+
+    def test_applications_captured(self):
+        assert self._rule().applications == ["ssl", "web-browsing"]
+
+    def test_source_users_captured(self):
+        assert self._rule().source.users == ["corp\\alice"]
+
+    def test_vsys_is_rulebase(self):
+        assert self._rule().rulebase == "vsys2"
+
+    def test_any_zone_is_empty(self):
+        assert self._rule().destination.zones == []
+
+    def test_predefined_service_resolved(self):
+        svc = self._rule().services
+        assert [(s.protocol, s.ports) for s in svc] == [("tcp", ["443"])]

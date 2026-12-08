@@ -69,7 +69,7 @@ class TestFortinetParser:
 
     def test_parse_quoted_values(self):
         parser = FortinetParser()
-        config = '''
+        config = """
 config firewall address
     edit "my-address"
         set type ipmask
@@ -77,7 +77,7 @@ config firewall address
         set comment "test comment"
     next
 end
-'''
+"""
         ast = parser.parse(config)
         assert len(ast["address_objects"]) == 1
         assert ast["address_objects"][0]["_name"] == "my-address"
@@ -179,7 +179,8 @@ class TestFortinetNormalizer:
         session = Session.model_validate(session_data)
 
         any_any = [
-            p for p in session.security_policies
+            p
+            for p in session.security_policies
             if "any" in p.source.addresses
             and "any" in p.destination.addresses
             and p.action == "allow"
@@ -219,10 +220,7 @@ class TestFortinetNormalizer:
 
         assert len(session.nat_rules) > 0
 
-        dst_nat = [
-            r for r in session.nat_rules
-            if r.type == "destination_nat"
-        ]
+        dst_nat = [r for r in session.nat_rules if r.type == "destination_nat"]
         assert len(dst_nat) >= 1
 
     def test_normalize_port_range(self):
@@ -243,10 +241,32 @@ class TestFortinetNormalizer:
         session_data = normalize_fortinet(ast)
         session = Session.model_validate(session_data)
 
-        internet_rdp = [
-            p for p in session.security_policies
-            if p.name == "Allow-Internet-RDP"
-        ]
+        internet_rdp = [p for p in session.security_policies if p.name == "Allow-Internet-RDP"]
         assert len(internet_rdp) == 1
         assert internet_rdp[0].source.addresses == ["any"]
         assert "10.10.100.20/32" in internet_rdp[0].destination.addresses
+
+
+class TestPolicyZones:
+    def _session(self, name: str) -> Session:
+        parser = FortinetParser()
+        config = (FIXTURES_DIR / name).read_text()
+        return Session.model_validate(normalize_fortinet(parser.parse(config)))
+
+    def test_interfaces_resolve_to_zone_membership(self):
+        # regression: srcintf/dstintf were dropped because zone membership lives
+        # on "config system zone", not on the interface
+        session = self._session("config-complex.conf")
+        first = session.security_policies[0]
+        assert first.source.zones == ["trust"]
+        assert first.destination.zones == ["untrust"]
+
+    def test_interface_records_get_zone(self):
+        session = self._session("config-complex.conf")
+        port2 = next(i for i in session.interfaces if i.name == "port2")
+        assert port2.zone == "trust"
+
+    def test_srcintf_any_means_no_zone_restriction(self):
+        session = self._session("config-complex.conf")
+        deny_all = next(p for p in session.security_policies if p.name == "Deny-Guest-All")
+        assert deny_all.source.zones == []

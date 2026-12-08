@@ -38,9 +38,11 @@ export interface SecurityPolicy {
   id: string
   name: string | null
   position: number
+  rulebase: string | null
   source: RuleEndpoint
   destination: RuleEndpoint
   services: ServiceRef[]
+  applications: string[]
   action: string
   enabled: boolean
   logging: Record<string, boolean>
@@ -127,6 +129,19 @@ export interface AnalysisResult {
   health_score: number
   finding_counts: Record<string, number>
   findings: Finding[]
+}
+
+export function ruleLabel(session: Session | undefined, ruleId: string): string {
+  const p = session?.security_policies.find(r => r.id === ruleId)
+  return p ? `#${p.position} ${p.name ?? p.id}` : ruleId
+}
+
+export const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'info']
+
+export function formatServices(services: ServiceRef[]): string {
+  return services
+    .map(s => (s.protocol === 'any' && s.ports.length === 0 ? 'any' : s.ports.length ? `${s.protocol}/${s.ports.join(',')}` : s.protocol))
+    .join(', ')
 }
 
 export const SEVERITY_COLORS: Record<string, string> = {

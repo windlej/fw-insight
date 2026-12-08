@@ -1,6 +1,5 @@
 """Tests for core.diff."""
 
-
 from core.diff import _compare_rules, diff_sessions
 from core.models import (
     AddressObject,
@@ -19,7 +18,16 @@ def _make_session(vendor, policies, address_objects=None):
     )
 
 
-def _make_policy(id, name, position=1, action="allow", src_addrs=None, dst_addrs=None, services=None, enabled=True):
+def _make_policy(
+    id,
+    name,
+    position=1,
+    action="allow",
+    src_addrs=None,
+    dst_addrs=None,
+    services=None,
+    enabled=True,
+):
     return SecurityPolicy(
         id=id,
         name=name,
@@ -76,37 +84,62 @@ class TestDiffSessions:
 
     def test_added_object(self):
         a = _make_session("paloalto", [])
-        b = _make_session("paloalto", [], address_objects=[
-            AddressObject(name="new-obj", value="10.0.0.1/32"),
-        ])
+        b = _make_session(
+            "paloalto",
+            [],
+            address_objects=[
+                AddressObject(name="new-obj", value="10.0.0.1/32"),
+            ],
+        )
         diff = diff_sessions(a, b)
         assert len(diff.added_objects) == 1
         assert diff.added_objects[0].name == "new-obj"
 
     def test_removed_object(self):
-        a = _make_session("paloalto", [], address_objects=[
-            AddressObject(name="old-obj", value="10.0.0.1/32"),
-        ])
+        a = _make_session(
+            "paloalto",
+            [],
+            address_objects=[
+                AddressObject(name="old-obj", value="10.0.0.1/32"),
+            ],
+        )
         b = _make_session("paloalto", [])
         diff = diff_sessions(a, b)
         assert len(diff.removed_objects) == 1
         assert diff.removed_objects[0].name == "old-obj"
 
     def test_modified_object(self):
-        a = _make_session("paloalto", [], address_objects=[
-            AddressObject(name="srv", value="10.0.0.1/32"),
-        ])
-        b = _make_session("paloalto", [], address_objects=[
-            AddressObject(name="srv", value="10.0.0.2/32"),
-        ])
+        a = _make_session(
+            "paloalto",
+            [],
+            address_objects=[
+                AddressObject(name="srv", value="10.0.0.1/32"),
+            ],
+        )
+        b = _make_session(
+            "paloalto",
+            [],
+            address_objects=[
+                AddressObject(name="srv", value="10.0.0.2/32"),
+            ],
+        )
         diff = diff_sessions(a, b)
         assert len(diff.modified_objects) == 1
         assert diff.modified_objects[0].changes[0].field == "value"
         assert diff.modified_objects[0].changes[0].old_value == "10.0.0.1/32"
 
     def test_multiple_changes(self):
-        a_policy = _make_policy("1", "rule", action="allow", src_addrs=["10.0.0.0/8"], dst_addrs=["any"], enabled=True)
-        b_policy = _make_policy("1", "rule-renamed", action="deny", src_addrs=["192.168.0.0/16"], dst_addrs=["10.0.0.1"], enabled=False)
+        a_policy = _make_policy(
+            "1", "rule", action="allow", src_addrs=["10.0.0.0/8"], dst_addrs=["any"], enabled=True
+        )
+        b_policy = _make_policy(
+            "1",
+            "rule-renamed",
+            action="deny",
+            src_addrs=["192.168.0.0/16"],
+            dst_addrs=["10.0.0.1"],
+            enabled=False,
+        )
         a = _make_session("paloalto", [a_policy])
         b = _make_session("paloalto", [b_policy])
         diff = diff_sessions(a, b)

@@ -10,7 +10,7 @@ from enum import Enum
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +65,15 @@ class SecurityPolicy(PermissiveModel):
     id: str
     name: str | None = None
     position: int
+    # Rules are evaluated in order *within* a rulebase. Rules in different
+    # rulebases (e.g. separate ASA ACLs) never shadow each other. None = the
+    # single default rulebase.
+    rulebase: str | None = None
     source: RuleEndpoint = Field(default_factory=RuleEndpoint)
     destination: RuleEndpoint = Field(default_factory=RuleEndpoint)
     services: list[ServiceRef] = Field(default_factory=lambda: [ServiceRef()])
+    # Layer-7 applications (e.g. PAN-OS App-ID). ["any"] = not application-aware.
+    applications: list[str] = Field(default_factory=lambda: ["any"])
     action: str = "allow"
     enabled: bool = True
     logging: dict[str, bool] = Field(default_factory=lambda: {"log_start": False, "log_end": False})
@@ -131,6 +137,7 @@ class ServiceObject(PermissiveModel):
     name: str
     protocol: str = "tcp"
     ports: list[str] = Field(default_factory=list)
+    members: list[str] | None = None
     description: str | None = None
     vendor_raw: dict[str, Any] = Field(default_factory=dict)
 
@@ -153,6 +160,14 @@ class Session(PermissiveModel):
     zones: list[Zone] = Field(default_factory=list)
     address_objects: list[AddressObject] = Field(default_factory=list)
     service_objects: list[ServiceObject] = Field(default_factory=list)
+
+    # Scratch space for analysis checks to share expensive intermediate results
+    # within one analysis run. Never serialized.
+    _analysis_cache: dict[str, Any] = PrivateAttr(default_factory=dict)
+
+    @property
+    def analysis_cache(self) -> dict[str, Any]:
+        return self._analysis_cache
 
     @property
     def rule_count(self) -> int:
@@ -181,19 +196,31 @@ class AnalysisResult(PermissiveModel):
     health_score: int = 100
     finding_counts: dict[str, int] = Field(default_factory=dict)
 
-    def calculate_health_score(self) -> int:
-        from core.constants import SEVERITY_WEIGHTS
+    def calculate_health_score(self, rule_count: int | None = None) -> int:
+        """Score 0-100 from finding severity, normalized by policy size.
 
-        total_weight = sum(
-            SEVERITY_WEIGHTS.get(f.severity.value, 0) for f in self.findings
-        )
-        max_possible = max(self.rule_count_for_scoring(), 1) * 10
-        raw_score = min(total_weight / max_possible * 100, 100)
-        self.health_score = max(0, int(100 - raw_score))
+        Two parts:
+        - Density: weighted findings per rule, decayed exponentially so the score
+          degrades smoothly and never jumps to 0 for a single bad rule in a big policy.
+        - Severity ceiling: the worst finding caps the score, so a policy with an
+          any-any allow can't look "green" just because it has many clean rules.
+        """
+        import math
+
+        from core.constants import SCORE_DENSITY_SCALE, SEVERITY_SCORE_CAPS, SEVERITY_WEIGHTS
+
+        if not self.findings:
+            self.health_score = 100
+            return 100
+        if rule_count is None:
+            rule_count = len({f.entity_id for f in self.findings})
+        rules = max(rule_count, 1)
+        weight = sum(SEVERITY_WEIGHTS.get(f.severity.value, 0) for f in self.findings)
+        score = 100 * math.exp(-(weight / rules) / SCORE_DENSITY_SCALE)
+        for f in self.findings:
+            score = min(score, SEVERITY_SCORE_CAPS.get(f.severity.value, 100))
+        self.health_score = max(0, min(100, round(score)))
         return self.health_score
-
-    def rule_count_for_scoring(self) -> int:
-        return len(set(f.entity_id for f in self.findings if f.entity_type == "security_policy"))
 
     def compute_finding_counts(self) -> dict[str, int]:
         counts: dict[str, int] = {}

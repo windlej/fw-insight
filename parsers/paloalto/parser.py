@@ -19,6 +19,17 @@ logger = logging.getLogger(__name__)
 NS = {"ns": "http://mcafee.com/ns/1.0"}
 
 
+# Uploaded configs are untrusted: never resolve entities, load DTDs or touch the
+# network (XXE / entity-expansion hardening, independent of lxml version defaults).
+_SAFE_XML_PARSER = etree.XMLParser(
+    resolve_entities=False,
+    no_network=True,
+    load_dtd=False,
+    huge_tree=False,
+    remove_comments=True,
+)
+
+
 class PaloAltoParser(VendorParser):
     """Parser for Palo Alto PAN-OS XML configuration exports."""
 
@@ -40,7 +51,7 @@ class PaloAltoParser(VendorParser):
             raw_config = raw_config.encode("utf-8")
 
         try:
-            root = etree.fromstring(raw_config)
+            root = etree.fromstring(raw_config, parser=_SAFE_XML_PARSER)
         except etree.XMLSyntaxError as e:
             raise ParseError(f"Invalid XML: {e}")
 
@@ -208,9 +219,7 @@ class PaloAltoParser(VendorParser):
                     members_elem = group.find("members")
                     members = []
                     if members_elem is not None:
-                        members = [
-                            m.text.strip() for m in members_elem.findall("member") if m.text
-                        ]
+                        members = [m.text.strip() for m in members_elem.findall("member") if m.text]
                     obj = {
                         "name": group.get("name"),
                         "protocol": "any",
@@ -272,6 +281,18 @@ class PaloAltoParser(VendorParser):
                         m.text.strip() for m in svc_elem.findall("member") if m.text
                     ]
 
+                app_elem = entry.find("application")
+                if app_elem is not None:
+                    policy["applications"] = [
+                        m.text.strip() for m in app_elem.findall("member") if m.text
+                    ]
+
+                user_elem = entry.find("source-user")
+                if user_elem is not None:
+                    policy["source_users"] = [
+                        m.text.strip() for m in user_elem.findall("member") if m.text
+                    ]
+
                 action_elem = entry.find("action")
                 if action_elem is not None and action_elem.text:
                     policy["action"] = action_elem.text.strip()
@@ -282,12 +303,8 @@ class PaloAltoParser(VendorParser):
 
                 log_start = entry.find("log-start")
                 log_end = entry.find("log-end")
-                policy["log_start"] = (
-                    log_start is not None and log_start.text == "yes"
-                )
-                policy["log_end"] = (
-                    log_end is not None and log_end.text == "yes"
-                )
+                policy["log_start"] = log_start is not None and log_start.text == "yes"
+                policy["log_end"] = log_end is not None and log_end.text == "yes"
 
                 desc_elem = entry.find("description")
                 if desc_elem is not None and desc_elem.text:
@@ -295,9 +312,7 @@ class PaloAltoParser(VendorParser):
 
                 tag_elem = entry.find("tag")
                 if tag_elem is not None:
-                    policy["tags"] = [
-                        m.text.strip() for m in tag_elem.findall("member") if m.text
-                    ]
+                    policy["tags"] = [m.text.strip() for m in tag_elem.findall("member") if m.text]
 
                 policies.append(policy)
 
@@ -419,9 +434,7 @@ class PaloAltoParser(VendorParser):
 
             network = zone_elem.find("network")
             if network is not None:
-                zone["interfaces"] = [
-                    m.text.strip() for m in network.findall("member") if m.text
-                ]
+                zone["interfaces"] = [m.text.strip() for m in network.findall("member") if m.text]
 
             zones.append(zone)
 

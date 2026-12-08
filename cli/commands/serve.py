@@ -9,6 +9,7 @@ import click
 def serve(host, port):
     """Start the fw-insight web server."""
     import uvicorn
+
     click.echo(f"Starting fw-insight on http://{host}:{port}")
     uvicorn.run(
         "api.main:app",

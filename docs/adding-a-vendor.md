@@ -17,6 +17,7 @@
    ```python
    from parsers.base import VendorParser, VendorAST, ParseError
 
+
    class MyVendorParser(VendorParser):
        VENDOR_ID = "myvendor"
 
@@ -56,4 +57,6 @@
 - All entities must have `vendor_raw` populated
 - Object references must be resolved (groups → members)
 - `position` always set (1-indexed)
+- `rulebase` set when the vendor has independent rule lists (per-ACL, per-vsys)
+- Zones: map interfaces to the zone the policy engine actually evaluates; empty list = any
 - `enabled` always boolean (unknown = true)

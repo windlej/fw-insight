@@ -2,10 +2,18 @@ services:
   app:
     build: .
     ports:
-      - "8080:8080"
+      # Bound to localhost by default: firewall configs are sensitive. To expose
+      # it on your network, change to "8080:8080" AND set the auth variables.
+      - "127.0.0.1:8080:8080"
     volumes:
-      - ./data:/app/data
+      - fw-insight-data:/app/data
     environment:
       - STORAGE_PATH=/app/data/fw-insight.db
       - MAX_RULES=5000
+      - MAX_UPLOAD_MB=50
+      # - FW_INSIGHT_AUTH_USER=admin
+      # - FW_INSIGHT_AUTH_PASSWORD=change-me
     restart: unless-stopped
+
+volumes:
+  fw-insight-data:

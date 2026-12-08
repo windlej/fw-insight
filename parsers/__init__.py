@@ -9,16 +9,12 @@ from parsers.base import (
     list_parsers,
     register_parser,
 )
+from parsers.cisco_asa import CiscoASAParser
+from parsers.fortinet import FortinetParser
 from parsers.paloalto import PaloAltoParser
 
 register_parser(PaloAltoParser)
-
-from parsers.fortinet import FortinetParser
-
 register_parser(FortinetParser)
-
-from parsers.cisco_asa import CiscoASAParser
-
 register_parser(CiscoASAParser)
 
 __all__ = [

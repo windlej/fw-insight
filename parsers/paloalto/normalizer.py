@@ -48,11 +48,12 @@ def normalize_paloalto(ast: dict[str, Any]) -> dict[str, Any]:
         "address_objects": addr_objects,
         "service_objects": svc_objects,
         "metadata": {
-            "vsys_list": list(set(
-                obj.get("vsys", "vsys1")
-                for obj in ast.get("address_objects", [])
-                + ast.get("service_objects", [])
-            )),
+            "vsys_list": list(
+                set(
+                    obj.get("vsys", "vsys1")
+                    for obj in ast.get("address_objects", []) + ast.get("service_objects", [])
+                )
+            ),
         },
     }
 
@@ -109,22 +110,34 @@ def _resolve_addresses(raw_addrs: list[str], addr_map: dict) -> list[str]:
     return list(dict.fromkeys(resolved))
 
 
+# PAN-OS built-in service objects; they never appear in a config export.
+_PREDEFINED_SERVICES: dict[str, list[ServiceRef]] = {
+    "service-http": [ServiceRef(protocol="tcp", ports=["80", "8080"])],
+    "service-https": [ServiceRef(protocol="tcp", ports=["443"])],
+}
+
+
 def _resolve_services(raw_svcs: list[str], svc_map: dict) -> list[ServiceRef]:
-    resolved = []
+    resolved: list[ServiceRef] = []
     for svc in raw_svcs:
         if svc.lower() in ("any", "application-default"):
-            if svc.lower() == "any":
-                resolved.append(ServiceRef(protocol="any"))
+            # application-default means "the app's standard ports"; the
+            # application list on the rule is what actually narrows it.
+            continue
+        if svc in _PREDEFINED_SERVICES and svc not in svc_map:
+            resolved.extend(s.model_copy() for s in _PREDEFINED_SERVICES[svc])
             continue
         if svc in svc_map:
             obj = svc_map[svc]
             if obj.get("members"):
                 resolved.extend(_resolve_services(obj["members"], svc_map))
             else:
-                resolved.append(ServiceRef(
-                    protocol=obj.get("protocol", "tcp"),
-                    ports=obj.get("ports", []),
-                ))
+                resolved.append(
+                    ServiceRef(
+                        protocol=obj.get("protocol", "tcp"),
+                        ports=obj.get("ports", []),
+                    )
+                )
         else:
             resolved.append(ServiceRef(protocol="any", ports=[svc]))
     return resolved or [ServiceRef(protocol="any")]
@@ -140,13 +153,15 @@ def _normalize_policies(
         source_addrs = raw.get("source_addresses", ["any"])
         dest_addrs = raw.get("destination_addresses", ["any"])
 
+        users = [u for u in raw.get("source_users", []) if u.lower() != "any"]
         source = RuleEndpoint(
             addresses=_resolve_addresses(source_addrs, addr_map),
-            zones=raw.get("source_zones", []),
+            zones=[z for z in raw.get("source_zones", []) if z.lower() != "any"],
+            users=users or None,
         )
         destination = RuleEndpoint(
             addresses=_resolve_addresses(dest_addrs, addr_map),
-            zones=raw.get("destination_zones", []),
+            zones=[z for z in raw.get("destination_zones", []) if z.lower() != "any"],
         )
 
         raw_svcs = raw.get("services", ["any"])
@@ -156,6 +171,8 @@ def _normalize_policies(
             "id": raw["id"],
             "name": raw.get("name"),
             "position": raw["position"],
+            "rulebase": raw.get("vsys"),
+            "applications": raw.get("applications") or ["any"],
             "source": source,
             "destination": destination,
             "services": services,
@@ -200,9 +217,13 @@ def _normalize_nat_rules(
             "name": raw.get("name"),
             "position": raw["position"],
             "type": rule_type,
-            "original_source": ", ".join(_resolve_addresses(orig_src, addr_map)) if orig_src != ["any"] else None,
+            "original_source": ", ".join(_resolve_addresses(orig_src, addr_map))
+            if orig_src != ["any"]
+            else None,
             "translated_source": ", ".join(translated_src) if translated_src else None,
-            "original_destination": ", ".join(_resolve_addresses(orig_dst, addr_map)) if orig_dst != ["any"] else None,
+            "original_destination": ", ".join(_resolve_addresses(orig_dst, addr_map))
+            if orig_dst != ["any"]
+            else None,
             "translated_destination": ", ".join(translated_dst) if translated_dst else None,
             "enabled": raw.get("enabled", True),
             "vendor_raw": raw.get("vendor_raw", {}),

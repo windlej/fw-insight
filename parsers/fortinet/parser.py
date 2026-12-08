@@ -75,7 +75,6 @@ class FortinetParser(VendorParser):
         current_path: list[str] = []
         current_obj: dict[str, Any] | None = None
         current_list: list | None = None
-        block_depth = 0
 
         for line in lines:
             stripped = line.strip()
@@ -181,11 +180,11 @@ class FortinetParser(VendorParser):
             parts = re.findall(r'"([^"]*)"', value)
             if parts:
                 return " ".join(parts)
-        if (value.startswith("'") and value.endswith("'")):
+        if value.startswith("'") and value.endswith("'"):
             value = value[1:-1]
-        comment_match = re.search(r'\s#', value)
+        comment_match = re.search(r"\s#", value)
         if comment_match:
-            value = value[:comment_match.start()]
+            value = value[: comment_match.start()]
         return value.strip()
 
     def _set_nested(self, obj: dict, key: str, value: str) -> None:

@@ -31,9 +31,11 @@ Top-level object representing a parsed firewall configuration.
   "id": "rule-name",
   "name": "Allow-Web",
   "position": 1,
+  "rulebase": null,
   "source": { "addresses": ["10.0.0.0/8"], "zones": ["trust"], "users": null },
   "destination": { "addresses": ["any"], "zones": ["untrust"] },
   "services": [{ "protocol": "tcp", "ports": ["80", "443"] }],
+  "applications": ["any"],
   "action": "allow",
   "enabled": true,
   "logging": { "log_start": false, "log_end": true },
@@ -42,6 +44,19 @@ Top-level object representing a parsed firewall configuration.
   "vendor_raw": {}
 }
 ```
+
+Matching semantics (used by the shadowing/redundancy checks, see `core/analysis/matching.py`):
+
+- `rulebase`: rules are evaluated in `position` order *within* a rulebase. Rules in
+  different rulebases never shadow each other. Cisco ASA uses one rulebase per ACL,
+  Palo Alto one per vsys; `null` is the single default rulebase.
+- `zones`, `users`, `applications`: an empty list (or `["any"]`) means no restriction.
+  Parsers must not emit the literal `"any"` as a zone name.
+- `addresses`: `"any"`, CIDR (IPv4/IPv6), single IPs, `a-b` ranges and
+  `ip netmask` are understood numerically. Anything else (FQDNs, unresolved names)
+  is treated as an opaque token that only matches itself.
+- `ports`: `"80"`, `"1000-2000"`, FortiGate `"dst:src"`, and ASA `lt_N`, `gt_N`,
+  `neq_N`. An empty list means all ports.
 
 ## Finding
 

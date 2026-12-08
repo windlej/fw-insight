@@ -1,8 +1,10 @@
 """Upload route - POST /api/v1/sessions."""
 
 import logging
+import os
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from api.storage import save_session
 from core.analysis.engine import AnalysisEngine
@@ -12,6 +14,7 @@ from parsers import auto_detect_vendor, get_parser
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "50")) * 1024 * 1024
 engine = AnalysisEngine()
 
 
@@ -21,8 +24,22 @@ async def upload_session(
     vendor: str | None = Form(None),
 ):
     """Upload a firewall config file for analysis."""
-    raw_content = await file.read()
+    raw_content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw_content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit "
+            "(set MAX_UPLOAD_MB to change it).",
+        )
     filename = file.filename or "unknown"
+    # Parsing and analysis are CPU-bound; run them off the event loop so one
+    # large upload doesn't stall every other request.
+    return await run_in_threadpool(_process_upload, raw_content, filename, vendor)
+
+
+def _process_upload(raw_content: bytes, filename: str, vendor: str | None) -> dict:
+    if not raw_content.strip():
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     if not vendor:
         vendor = auto_detect_vendor(raw_content)
@@ -35,22 +52,26 @@ async def upload_session(
     try:
         parser = get_parser(vendor)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     try:
         ast = parser.parse(raw_content)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse config: {e}")
+        logger.info("Parse failed for %s: %s", filename, e)
+        raise HTTPException(status_code=400, detail=f"Failed to parse config: {e}") from e
 
     try:
         session_data = parser.normalize(ast)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to normalize config: {e}")
+        logger.exception("Normalize failed for %s", filename)
+        raise HTTPException(status_code=500, detail=f"Failed to normalize config: {e}") from e
 
     try:
-        session_obj = normalize(vendor, session_data, source_filename=filename, source_content=raw_content)
+        session_obj = normalize(
+            vendor, session_data, source_filename=filename, source_content=raw_content
+        )
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     result = engine.analyze(session_obj)
 

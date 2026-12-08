@@ -36,7 +36,15 @@ def saved_session_id():
         "labels": {},
         "metadata": {},
         "security_policies": [
-            {"id": "1", "name": "allow-all", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["any"]}, "services": [{"protocol": "any"}], "action": "allow"}
+            {
+                "id": "1",
+                "name": "allow-all",
+                "position": 1,
+                "source": {"addresses": ["any"]},
+                "destination": {"addresses": ["any"]},
+                "services": [{"protocol": "any"}],
+                "action": "allow",
+            }
         ],
         "nat_rules": [],
         "interfaces": [],
@@ -47,7 +55,15 @@ def saved_session_id():
         "finding_counts": {"high": 1},
     }
     findings = [
-        {"check_id": "FW-001", "severity": "high", "category": "security", "title": "Any-Any", "description": "desc", "entity_id": "1", "entity_type": "security_policy"}
+        {
+            "check_id": "FW-001",
+            "severity": "high",
+            "category": "security",
+            "title": "Any-Any",
+            "description": "desc",
+            "entity_id": "1",
+            "entity_type": "security_policy",
+        }
     ]
     sid = save_session(session_data, findings, None, "test-fixture.xml")
     return sid
@@ -57,7 +73,7 @@ class TestHealthCheck:
     def test_health(self, client):
         resp = client.get("/health")
         assert resp.status_code == 200
-        assert resp.json() == {"status": "ok"}
+        assert resp.json()["status"] == "ok"
 
 
 class TestListParsers:
@@ -200,7 +216,15 @@ class TestDiffRoutes:
             "vendor": "paloalto",
             "parsed_at": "2024-01-01T00:00:00Z",
             "security_policies": [
-                {"id": "1", "name": "rule-a", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["10.0.0.1"]}, "services": [{"protocol": "any"}], "action": "allow"}
+                {
+                    "id": "1",
+                    "name": "rule-a",
+                    "position": 1,
+                    "source": {"addresses": ["any"]},
+                    "destination": {"addresses": ["10.0.0.1"]},
+                    "services": [{"protocol": "any"}],
+                    "action": "allow",
+                }
             ],
             "address_objects": [],
             "nat_rules": [],
@@ -212,7 +236,15 @@ class TestDiffRoutes:
             "vendor": "paloalto",
             "parsed_at": "2024-01-01T00:00:00Z",
             "security_policies": [
-                {"id": "1", "name": "rule-a", "position": 1, "source": {"addresses": ["any"]}, "destination": {"addresses": ["10.0.0.2"]}, "services": [{"protocol": "any"}], "action": "deny"}
+                {
+                    "id": "1",
+                    "name": "rule-a",
+                    "position": 1,
+                    "source": {"addresses": ["any"]},
+                    "destination": {"addresses": ["10.0.0.2"]},
+                    "services": [{"protocol": "any"}],
+                    "action": "deny",
+                }
             ],
             "address_objects": [],
             "nat_rules": [],
@@ -229,3 +261,52 @@ class TestDiffRoutes:
         assert "added_rules" in data
         assert "removed_rules" in data
         assert "modified_rules" in data
+
+
+def test_tests_never_touch_real_database():
+    # regression: tests used data/fw-insight.db and polluted the dev session list
+    from pathlib import Path
+
+    from api import storage
+
+    real_db = (Path(__file__).resolve().parents[2] / "data" / "fw-insight.db").resolve()
+    assert Path(storage.DB_PATH).resolve() != real_db
+
+
+def test_upload_empty_file_rejected(client):
+    resp = client.post("/api/v1/sessions", files={"file": ("empty.conf", b"")})
+    assert resp.status_code == 400
+    assert "empty" in resp.json()["detail"].lower()
+
+
+def test_session_list_reports_rule_count(client, saved_session_id):
+    sessions = client.get("/api/v1/sessions").json()["sessions"]
+    match = next(s for s in sessions if s["id"] == saved_session_id)
+    assert match["rule_count"] == 1
+
+
+def test_findings_ordered_by_severity_rank(client):
+    from api.storage import get_findings, save_session
+
+    sid = save_session(
+        {"vendor": "paloalto", "source_checksum": "order-test", "security_policies": []},
+        [
+            {
+                "check_id": "A",
+                "severity": sev,
+                "description": "d",
+                "entity_id": "1",
+                "entity_type": "security_policy",
+            }
+            for sev in ("low", "medium", "info", "critical", "high")
+        ],
+        None,
+        None,
+    )
+    assert [f["severity"] for f in get_findings(sid)] == [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+    ]

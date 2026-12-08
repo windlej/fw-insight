@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom'
 import { useState } from 'react'
+import { ruleLabel } from '../types'
 import { useAnalysis, useSession } from '../api/client'
 import FindingBadge from '../components/FindingBadge'
 
@@ -74,9 +75,9 @@ export default function Findings() {
               </div>
               <p style={{ fontSize: '13px', marginBottom: '8px' }}>{f.description}</p>
               <div style={{ fontSize: '12px', color: '#6b7280' }}>
-                Affected: <strong>{f.entity_id}</strong>
+                Affected: <strong>{ruleLabel(session, f.entity_id)}</strong>
                 {f.related_entity_ids.length > 0 && (
-                  <span> | Related: {f.related_entity_ids.join(', ')}</span>
+                  <span> | Related: {f.related_entity_ids.map(r => ruleLabel(session, r)).join(', ')}</span>
                 )}
               </div>
               {f.references.length > 0 && (

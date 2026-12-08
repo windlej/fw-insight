@@ -30,6 +30,7 @@ export default function Policies() {
 
       <PolicyTable
         policies={session.security_policies}
+        findings={analysis?.findings}
         onRowClick={setSelectedPolicy}
       />
 

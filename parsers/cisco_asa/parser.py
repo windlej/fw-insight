@@ -120,7 +120,7 @@ class CiscoASAParser(VendorParser):
             if stripped.startswith("object network"):
                 if in_block and current_obj is not None:
                     self._finalize_object(ast, current_obj_type, current_obj)
-                current_obj_name = stripped[len("object network"):].strip()
+                current_obj_name = stripped[len("object network") :].strip()
                 existing = next(
                     (o for o in ast["address_objects"] if o.get("_name") == current_obj_name),
                     None,
@@ -138,8 +138,13 @@ class CiscoASAParser(VendorParser):
             if stripped.startswith("object-group network"):
                 if in_block and current_obj is not None:
                     self._finalize_object(ast, current_obj_type, current_obj)
-                current_obj_name = stripped[len("object-group network"):].strip()
-                current_obj = {"_name": current_obj_name, "type": "group", "value": "", "members": []}
+                current_obj_name = stripped[len("object-group network") :].strip()
+                current_obj = {
+                    "_name": current_obj_name,
+                    "type": "group",
+                    "value": "",
+                    "members": [],
+                }
                 current_obj_type = "address_group"
                 in_block = True
                 continue
@@ -147,15 +152,19 @@ class CiscoASAParser(VendorParser):
             if stripped.startswith("object-group service"):
                 if in_block and current_obj is not None:
                     self._finalize_object(ast, current_obj_type, current_obj)
-                rest = stripped[len("object-group service"):].strip()
+                rest = stripped[len("object-group service") :].strip()
                 parts = rest.split()
                 current_obj_name = parts[0]
-                current_obj = {"_name": current_obj_name, "members": [], "protocol": parts[1] if len(parts) > 1 else "tcp"}
+                current_obj = {
+                    "_name": current_obj_name,
+                    "members": [],
+                    "protocol": parts[1] if len(parts) > 1 else "tcp",
+                }
                 current_obj_type = "service_group"
                 in_block = True
                 continue
 
-            if in_block and current_obj is not None:
+            if in_block and current_obj is not None and current_obj_type is not None:
                 if self._parse_object_line(current_obj, current_obj_type, stripped):
                     continue
 
@@ -167,8 +176,13 @@ class CiscoASAParser(VendorParser):
                     current_obj_type = None
                     current_obj_name = None
 
-                iface_name = stripped[len("interface "):].strip()
-                current_obj = {"_name": iface_name, "type": "physical", "enabled": True, "ip_addresses": []}
+                iface_name = stripped[len("interface ") :].strip()
+                current_obj = {
+                    "_name": iface_name,
+                    "type": "physical",
+                    "enabled": True,
+                    "ip_addresses": [],
+                }
                 current_obj_type = "interface"
                 in_block = True
                 continue
@@ -183,11 +197,21 @@ class CiscoASAParser(VendorParser):
                     stripped,
                 )
                 if m:
-                    ast["access_groups"].append({
-                        "name": m.group(1),
-                        "direction": m.group(2),
-                        "interface": m.group(3),
-                    })
+                    ast["access_groups"].append(
+                        {
+                            "name": m.group(1),
+                            "direction": m.group(2),
+                            "interface": m.group(3),
+                        }
+                    )
+                elif m := re.match(r"^access-group\s+(\S+)\s+global\b", stripped):
+                    ast["access_groups"].append(
+                        {
+                            "name": m.group(1),
+                            "direction": "global",
+                            "interface": None,
+                        }
+                    )
                 continue
 
             if stripped.startswith("nat "):
@@ -215,6 +239,7 @@ class CiscoASAParser(VendorParser):
             len(ast["nat_rules"]),
         )
 
+        ast.pop("_pending_remarks", None)
         return ast
 
     def normalize(self, ast: VendorAST) -> dict[str, Any]:
@@ -258,7 +283,7 @@ class CiscoASAParser(VendorParser):
             return True
         if line.startswith("description ") or line.startswith(" remark "):
             key = "description" if line.startswith("description ") else "remark"
-            val = line[len(key) + 1:].strip().strip('"\'')
+            val = line[len(key) + 1 :].strip().strip("\"'")
             obj.setdefault("description", val)
             return True
         if line.startswith("nat "):
@@ -269,7 +294,7 @@ class CiscoASAParser(VendorParser):
     def _parse_address_group_line(self, obj: dict, line: str) -> bool:
         if line.startswith("description ") or line.startswith(" remark "):
             key = "description" if line.startswith("description ") else "remark"
-            val = line[len(key) + 1:].strip().strip('"\'')
+            val = line[len(key) + 1 :].strip().strip("\"'")
             obj["description"] = val
             return True
         if line.startswith("network-object object "):
@@ -332,7 +357,7 @@ class CiscoASAParser(VendorParser):
             obj["security_level"] = int(line[15:].strip())
             return True
         if line.startswith("description "):
-            obj["description"] = line[12:].strip().strip('"\'')
+            obj["description"] = line[12:].strip().strip("\"'")
             return True
         if line.startswith("vlan "):
             obj["type"] = "vlan"
@@ -345,7 +370,17 @@ class CiscoASAParser(VendorParser):
             return True
         return False
 
+    _LOG_LEVELS = (
+        r"\d+|emergencies|alerts|critical|errors|warnings|notifications|informational|debugging"
+    )
+
     def _parse_acl_line(self, ast: dict, line: str) -> None:
+        remark = re.match(r"^access-list\s+(\S+)(?:\s+line\s+\d+)?\s+remark\s+(.*)$", line)
+        if remark:
+            # A remark documents the ACE(s) that follow it.
+            ast.setdefault("_pending_remarks", {})[remark.group(1)] = remark.group(2).strip()
+            return
+
         m = re.match(
             r"^access-list\s+(\S+)"
             r"(?:\s+line\s+(\d+))?"
@@ -364,16 +399,28 @@ class CiscoASAParser(VendorParser):
         action = m.group(3)
         protocol = m.group(4)
         rest = m.group(5).strip()
+        ace_text = f"{action} {protocol} {rest}"
+
+        # Trailing ACE options. Strip them before splitting source/destination.
+        inactive = bool(re.search(r"\s+inactive\b", " " + rest))
+        rest = re.sub(r"\s*\binactive\b", "", rest)
+
+        time_range = None
+        tr = re.search(r"\s*\btime-range\s+(\S+)", rest)
+        if tr:
+            time_range = tr.group(1)
+            rest = rest[: tr.start()] + rest[tr.end() :]
 
         has_log = False
-        if rest.endswith(" log") or " log " in rest or rest.endswith(" log"):
-            has_log = True
-            rest = re.sub(r"\s+log(?: \S+)?$", "", rest)
-        elif rest.endswith(" log"):
-            has_log = True
-            rest = re.sub(r"\s+log$", "", rest)
+        lg = re.search(
+            rf"\s*\blog(?:\s+(?:{self._LOG_LEVELS}))?(?:\s+interval\s+\d+)?(?:\s+(disable|default))?\s*$",
+            rest,
+        )
+        if lg:
+            has_log = lg.group(1) != "disable"
+            rest = rest[: lg.start()]
 
-        src_spec, dst_spec = self._split_src_dst(rest, protocol)
+        src_spec, dst_spec = self._split_src_dst(rest.strip(), protocol)
 
         entry = {
             "line": line_num,
@@ -382,7 +429,13 @@ class CiscoASAParser(VendorParser):
             "source": self._parse_network_spec(src_spec),
             "destination": self._parse_network_spec(dst_spec),
             "logging": has_log,
+            "inactive": inactive,
+            "time_range": time_range,
+            "text": ace_text,
         }
+        pending = ast.get("_pending_remarks", {}).get(acl_name)
+        if pending:
+            entry["remark"] = pending
 
         if acl_name not in ast["access_lists"]:
             ast["access_lists"][acl_name] = []
@@ -498,12 +551,10 @@ class CiscoASAParser(VendorParser):
     def _extract_port_spec(self, tokens: list[str]) -> dict | None:
         """Extract port specification from the end of an address spec."""
         port_ops = {"eq", "lt", "gt", "neq", "range"}
-        addr_tokens = []
         port_tokens = []
 
         for i, t in enumerate(tokens):
             if t in port_ops:
-                addr_tokens = tokens[:i]
                 port_tokens = tokens[i:]
                 break
 
@@ -574,16 +625,16 @@ class CiscoASAParser(VendorParser):
         nat_type = m.group(3)
         rest = m.group(4).strip()
 
-        obj.setdefault("_nat", []).append({
-            "real_interface": real_ifc,
-            "mapped_interface": mapped_ifc,
-            "nat_type": nat_type,
-            "translated": rest,
-        })
+        obj.setdefault("_nat", []).append(
+            {
+                "real_interface": real_ifc,
+                "mapped_interface": mapped_ifc,
+                "nat_type": nat_type,
+                "translated": rest,
+            }
+        )
 
-    def _finalize_object(
-        self, ast: dict, obj_type: str | None, obj: dict
-    ) -> None:
+    def _finalize_object(self, ast: dict, obj_type: str | None, obj: dict) -> None:
         if obj_type == "address_object":
             name = obj.get("_name", "")
             if any(o.get("_name") == name for o in ast.get("address_objects", [])):

@@ -17,7 +17,6 @@ def diff_sessions(session_a: Session, session_b: Session) -> ConfigDiff:
     a_rules = {r.id: r for r in session_a.security_policies}
     b_rules = {r.id: r for r in session_b.security_policies}
 
-    a_names = {r.name: r for r in session_a.security_policies if r.name}
     b_names = {r.name: r for r in session_b.security_policies if r.name}
 
     matched_ids: set[str] = set()
@@ -70,7 +69,9 @@ def diff_sessions(session_a: Session, session_b: Session) -> ConfigDiff:
                 ModifiedRule(
                     rule_id=name,
                     changes=[
-                        FieldChange(field="value", old_value=obj_a.value, new_value=b_objs[name].value)
+                        FieldChange(
+                            field="value", old_value=obj_a.value, new_value=b_objs[name].value
+                        )
                     ],
                 )
             )
@@ -96,7 +97,9 @@ def _compare_rules(a, b) -> list[FieldChange]:
         changes.append(FieldChange(field="source", old_value=a.source, new_value=b.source))
 
     if a.destination.model_dump() != b.destination.model_dump():
-        changes.append(FieldChange(field="destination", old_value=a.destination, new_value=b.destination))
+        changes.append(
+            FieldChange(field="destination", old_value=a.destination, new_value=b.destination)
+        )
 
     if a.services != b.services:
         changes.append(

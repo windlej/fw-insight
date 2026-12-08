@@ -11,6 +11,8 @@ Maps ASA-specific fields to the canonical data model:
 - object-group members -> flattened address/service references
 """
 
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -141,9 +143,9 @@ def _normalize_address_objects(
             if m.startswith("@group:"):
                 members.append(m[7:])
             else:
-                obj = _parse_inline_address(m)
-                if obj:
-                    members.append(obj.get("name", m))
+                inline = _parse_inline_address(m)
+                if inline:
+                    members.append(inline.get("name", m))
                 else:
                     members.append(m)
 
@@ -275,24 +277,32 @@ def _normalize_policies(
     policies = []
     global_position = 0
 
+    known_zones = {i["zone"] for i in iface_name_map.values() if i.get("zone")}
+    seen_ids: set[str] = set()
     ag_by_name: dict[str, dict] = {}
-    for ag in access_groups:
-        ag_by_name[ag["name"]] = ag
+    for group in access_groups:
+        ag_by_name[group["name"]] = group
 
     for acl_name, entries in access_lists.items():
         ag = ag_by_name.get(acl_name)
 
-        dst_zones = []
-        src_zones = []
-        if ag:
-            iface = iface_name_map.get(ag["interface"])
-            if iface and iface.get("zone"):
-                if ag["direction"] == "in":
-                    dst_zones = [iface["zone"]]
-                elif ag["direction"] == "out":
-                    src_zones = [iface["zone"]]
+        # ASA zones are interface nameifs. An "in" ACL filters traffic entering
+        # the interface (so the interface is the source side); an "out" ACL filters
+        # traffic leaving it (destination side). A "global" ACL applies everywhere.
+        dst_zones: list[str] = []
+        src_zones: list[str] = []
+        if ag and ag["direction"] != "global":
+            nameif = ag["interface"]
+            if nameif not in known_zones:
+                logger.warning("access-group %s references unknown interface %s", acl_name, nameif)
+            if ag["direction"] == "in":
+                src_zones = [nameif]
+            elif ag["direction"] == "out":
+                dst_zones = [nameif]
+        elif not ag:
+            logger.info("ACL %s is not bound by an access-group", acl_name)
 
-        for entry in entries:
+        for acl_index, entry in enumerate(entries, start=1):
             global_position += 1
             src_spec = entry.get("source", {})
             dst_spec = entry.get("destination", {})
@@ -311,9 +321,14 @@ def _normalize_policies(
                 action = "deny"
 
             canonical = {
-                "id": f"{acl_name}-{global_position}",
-                "name": entry.get("name") or f"{acl_name} rule {entry.get('line', global_position)}",
+                "id": _ace_id(acl_name, entry, seen_ids),
+                # The ACE text is how ASA engineers recognise a rule, and unlike a
+                # position-based label it stays stable across insertions.
+                "name": entry.get("name") or entry.get("text") or f"{acl_name} #{acl_index}",
+                "description": entry.get("remark"),
+                "schedule": entry.get("time_range"),
                 "position": global_position,
+                "rulebase": acl_name,
                 "source": RuleEndpoint(
                     addresses=src_addrs,
                     zones=src_zones or [],
@@ -324,7 +339,7 @@ def _normalize_policies(
                 ),
                 "services": services,
                 "action": action,
-                "enabled": True,
+                "enabled": not entry.get("inactive", False),
                 "logging": {
                     "log_start": False,
                     "log_end": entry.get("logging", False),
@@ -335,6 +350,23 @@ def _normalize_policies(
             policies.append(SecurityPolicy(**canonical).model_dump())
 
     return policies
+
+
+def _ace_id(acl_name: str, entry: dict[str, Any], seen: set[str]) -> str:
+    """Stable rule ID derived from ACE content.
+
+    ASA ACEs have no identity of their own; a position-based ID renumbers every
+    later rule when one is inserted, which makes config diffs useless. Hashing
+    the content keeps IDs stable across insertions and reorders.
+    """
+    content = {k: v for k, v in entry.items() if k not in ("line", "remark", "text")}
+    digest = hashlib.sha1(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
+    base = f"{acl_name}-{digest[:10]}"
+    rule_id, n = base, 2
+    while rule_id in seen:
+        rule_id, n = f"{base}-{n}", n + 1
+    seen.add(rule_id)
+    return rule_id
 
 
 def _resolve_ace_address(
@@ -357,6 +389,7 @@ def _resolve_ace_address(
         parts = value.split()
         if len(parts) == 2:
             from parsers.cisco_asa.parser import CiscoASAParser
+
             parser = CiscoASAParser()
             cidr = parser._netmask_to_cidr(parts[1])
             if cidr is not None:
@@ -384,7 +417,9 @@ def _resolve_ace_service(
             op = dst_port.get("op", "eq")
             val = dst_port.get("value", "")
             if op in ("eq", "lt", "gt", "neq"):
-                return [ServiceRef(protocol=protocol, ports=[f"{op}_{val}"] if op != "eq" else [val])]
+                return [
+                    ServiceRef(protocol=protocol, ports=[f"{op}_{val}"] if op != "eq" else [val])
+                ]
             elif op == "range":
                 return [ServiceRef(protocol=protocol, ports=[val])]
 
@@ -427,7 +462,7 @@ def _normalize_interfaces(raw_interfaces: list[dict]) -> list[dict]:
 
 
 def _normalize_zones(raw_interfaces: list[dict]) -> list[dict]:
-    zones = []
+    zones: list[dict] = []
 
     for iface in raw_interfaces:
         zone_name = iface.get("zone")
@@ -477,7 +512,7 @@ def _normalize_nat_rules(
             "vendor_raw": raw,
         }
 
-        rules.append(NATRule(**rule).model_dump())
+        rules.append(NATRule.model_validate(rule).model_dump())
 
     for obj in raw_address_objects:
         nat_entries = obj.get("_nat", [])
@@ -499,7 +534,7 @@ def _normalize_nat_rules(
                 "vendor_raw": nat_entry,
             }
 
-            rules.append(NATRule(**rule).model_dump())
+            rules.append(NATRule.model_validate(rule).model_dump())
 
     return rules
 
@@ -510,6 +545,7 @@ def _parse_inline_address(spec: str) -> dict | None:
     if len(parts) == 2:
         ip, mask = parts
         from parsers.cisco_asa.parser import CiscoASAParser
+
         parser = CiscoASAParser()
         cidr = parser._netmask_to_cidr(mask)
         if cidr is not None:

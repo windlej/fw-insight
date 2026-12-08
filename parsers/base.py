@@ -80,9 +80,7 @@ def get_parser(vendor_id: str) -> VendorParser:
     """
     if vendor_id not in _PARSER_REGISTRY:
         available = ", ".join(sorted(_PARSER_REGISTRY.keys()))
-        raise ValueError(
-            f"No parser registered for vendor '{vendor_id}'. Available: {available}"
-        )
+        raise ValueError(f"No parser registered for vendor '{vendor_id}'. Available: {available}")
     return _PARSER_REGISTRY[vendor_id]()
 
 
