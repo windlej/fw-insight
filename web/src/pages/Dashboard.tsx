@@ -1,3 +1,4 @@
+import { ruleLabel } from '../types'
 import { useParams, Link } from 'react-router-dom'
 import { useSession, useAnalysis } from '../api/client'
 import RiskScore from '../components/RiskScore'
@@ -109,7 +110,7 @@ export default function Dashboard() {
                     <FindingBadge severity={f.severity} />
                   </div>
                   <p style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>
-                    Rule: {f.entity_id}
+                    Rule {ruleLabel(session, f.entity_id)}
                   </p>
                 </Link>
               ))}

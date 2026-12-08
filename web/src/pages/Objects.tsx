@@ -80,5 +80,5 @@ export default function Objects() {
   )
 }
 
-const thStyle = { background: '#f3f4f6', border: '1px solid #d1d5db', padding: '8px', textAlign: 'left' }
+const thStyle: React.CSSProperties = { background: '#f3f4f6', border: '1px solid #d1d5db', padding: '8px', textAlign: 'left' }
 const tdStyle = { border: '1px solid #d1d5db', padding: '6px 8px', fontSize: '12px' }

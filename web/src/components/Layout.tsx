@@ -1,15 +1,16 @@
 import { Link, useLocation } from 'react-router-dom'
 
 const navItems = [
-  { path: '/', label: 'Dashboard' },
-  { path: '/upload', label: 'Upload' },
   { path: '/sessions', label: 'Sessions' },
+  { path: '/upload', label: 'Upload' },
   { path: '/compare', label: 'Compare' },
   { path: '/report', label: 'Report' },
 ]
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation()
+  const isActive = (path: string) =>
+    location.pathname === path || (path === '/sessions' && location.pathname === '/')
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
@@ -31,11 +32,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             style={{
               display: 'block',
               padding: '10px 16px',
-              color: location.pathname === item.path ? '#f9fafb' : '#9ca3af',
-              background: location.pathname === item.path ? '#374151' : 'transparent',
+              color: isActive(item.path) ? '#f9fafb' : '#9ca3af',
+              background: isActive(item.path) ? '#374151' : 'transparent',
               textDecoration: 'none',
               fontSize: '14px',
-              fontWeight: location.pathname === item.path ? 600 : 400,
+              fontWeight: isActive(item.path) ? 600 : 400,
             }}
           >
             {item.label}
