@@ -110,3 +110,29 @@ class TestRunWithFailingCheck:
         session = Session(vendor="test")
         findings = run_checks(session)
         assert isinstance(findings, list)
+
+
+class TestPerformance:
+    def test_large_policy_analyzes_quickly(self):
+        # regression: pairwise shadow analysis re-parsed every address on every
+        # comparison; 5000 rules took ~194s. Worst case (all any->any, distinct
+        # ports, so no prefilter applies) now takes a few seconds.
+        import time
+
+        from core.analysis.engine import AnalysisEngine
+        from core.models import RuleEndpoint, SecurityPolicy, ServiceRef, Session
+
+        policies = [
+            SecurityPolicy(
+                id=str(i),
+                position=i,
+                source=RuleEndpoint(addresses=["any"]),
+                destination=RuleEndpoint(addresses=["any"]),
+                services=[ServiceRef(protocol="tcp", ports=[str(1000 + i)])],
+                logging={"log_start": False, "log_end": True},
+            )
+            for i in range(2000)
+        ]
+        start = time.perf_counter()
+        AnalysisEngine().analyze(Session(vendor="test", security_policies=policies))
+        assert time.perf_counter() - start < 10

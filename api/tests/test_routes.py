@@ -239,3 +239,33 @@ def test_tests_never_touch_real_database():
 
     real_db = (Path(__file__).resolve().parents[2] / "data" / "fw-insight.db").resolve()
     assert Path(storage.DB_PATH).resolve() != real_db
+
+
+def test_upload_empty_file_rejected(client):
+    resp = client.post("/api/v1/sessions", files={"file": ("empty.conf", b"")})
+    assert resp.status_code == 400
+    assert "empty" in resp.json()["detail"].lower()
+
+
+def test_session_list_reports_rule_count(client, saved_session_id):
+    sessions = client.get("/api/v1/sessions").json()["sessions"]
+    match = next(s for s in sessions if s["id"] == saved_session_id)
+    assert match["rule_count"] == 1
+
+
+def test_findings_ordered_by_severity_rank(client):
+    from api.storage import get_findings, save_session
+
+    sid = save_session(
+        {"vendor": "paloalto", "source_checksum": "order-test", "security_policies": []},
+        [
+            {"check_id": "A", "severity": sev, "description": "d", "entity_id": "1",
+             "entity_type": "security_policy"}
+            for sev in ("low", "medium", "info", "critical", "high")
+        ],
+        None,
+        None,
+    )
+    assert [f["severity"] for f in get_findings(sid)] == [
+        "critical", "high", "medium", "low", "info",
+    ]

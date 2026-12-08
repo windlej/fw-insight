@@ -75,7 +75,6 @@ def save_session(session_data: dict, findings: list[dict], raw_content: bytes | 
     from uuid import uuid4
 
     session_id = session_data.get("id", str(uuid4()))
-    findings_data = json.dumps(findings, default=str)
 
     with DBSession(engine) as db:
         existing = db.execute(
@@ -244,9 +243,14 @@ def get_session(session_id: str) -> dict | None:
 
 
 def list_sessions() -> list[dict]:
-    """List all sessions."""
+    """List all sessions (summary columns only; rule blobs are never parsed)."""
     with DBSession(engine) as db:
-        rows = db.execute(text("SELECT * FROM sessions ORDER BY created_at DESC")).mappings().fetchall()
+        rows = db.execute(text("""
+            SELECT id, vendor, vendor_version, hostname, parsed_at, source_filename,
+                   source_checksum, labels, health_score, finding_counts, created_at,
+                   json_array_length(security_policies) AS rule_count
+            FROM sessions ORDER BY created_at DESC
+        """)).mappings().fetchall()
 
     return [
         {
@@ -260,7 +264,7 @@ def list_sessions() -> list[dict]:
             "labels": json.loads(r["labels"]),
             "health_score": r["health_score"],
             "finding_counts": json.loads(r["finding_counts"]),
-            "rule_count": len(json.loads(r["security_policies"])),
+            "rule_count": r["rule_count"],
             "created_at": r["created_at"],
         }
         for r in rows

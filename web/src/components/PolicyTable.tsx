@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { useReactTable, getCoreRowModel, flexRender, createColumnHelper } from '@tanstack/react-table'
 import type { Finding, SecurityPolicy } from '../types'
 import { SEVERITY_ORDER, formatServices } from '../types'
@@ -7,6 +8,7 @@ import FindingBadge from './FindingBadge'
 const columnHelper = createColumnHelper<SecurityPolicy>()
 
 const NO_FINDINGS: Finding[] = []
+const ROW_HEIGHT = 30
 
 const list = (v: string[] | null | undefined) => (v && v.length ? v.join(', ') : 'any')
 
@@ -92,6 +94,20 @@ export default function PolicyTable({
   }, [policies, filter])
 
   const table = useReactTable({ data: filtered, columns, getCoreRowModel: getCoreRowModel() })
+  const rows = table.getRowModel().rows
+
+  // Only render the rows in view: policies can have thousands of rules.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 20,
+  })
+  const items = virtualizer.getVirtualItems()
+  const padTop = items.length ? items[0].start : 0
+  const padBottom = items.length ? virtualizer.getTotalSize() - items[items.length - 1].end : 0
+  const colCount = table.getVisibleLeafColumns().length
 
   return (
     <div>
@@ -104,13 +120,13 @@ export default function PolicyTable({
           style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', width: '340px' }}
         />
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div ref={scrollRef} style={{ overflow: 'auto', maxHeight: 'calc(100vh - 210px)', border: '1px solid #d1d5db' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
+          <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
             {table.getHeaderGroups().map(hg => (
               <tr key={hg.id}>
                 {hg.headers.map(h => (
-                  <th key={h.id} style={{ background: '#f3f4f6', border: '1px solid #d1d5db', padding: '8px', textAlign: 'left', whiteSpace: 'nowrap' }}>
+                  <th key={h.id} style={{ background: '#f3f4f6', borderBottom: '1px solid #d1d5db', borderRight: '1px solid #e5e7eb', padding: '8px', textAlign: 'left', whiteSpace: 'nowrap' }}>
                     {flexRender(h.column.columnDef.header, h.getContext())}
                   </th>
                 ))}
@@ -118,27 +134,41 @@ export default function PolicyTable({
             ))}
           </thead>
           <tbody>
-            {table.getRowModel().rows.map(row => (
-              <tr
-                key={row.id}
-                onClick={() => onRowClick?.(row.original)}
-                style={{
-                  cursor: onRowClick ? 'pointer' : 'default',
-                  background: !row.original.enabled ? '#f9fafb' : undefined,
-                  opacity: !row.original.enabled ? 0.6 : 1,
-                }}
-              >
-                {row.getVisibleCells().map(cell => (
-                  <td
-                    key={cell.id}
-                    title={typeof cell.getValue() === 'string' ? (cell.getValue() as string) : undefined}
-                    style={{ border: '1px solid #d1d5db', padding: '6px 8px', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+            {padTop > 0 && (
+              <tr style={{ height: padTop }}>
+                <td colSpan={colCount} />
               </tr>
-            ))}
+            )}
+            {items.map(vi => {
+              const row = rows[vi.index]
+              return (
+                <tr
+                  key={row.id}
+                  onClick={() => onRowClick?.(row.original)}
+                  style={{
+                    height: ROW_HEIGHT,
+                    cursor: onRowClick ? 'pointer' : 'default',
+                    background: !row.original.enabled ? '#f9fafb' : undefined,
+                    opacity: !row.original.enabled ? 0.6 : 1,
+                  }}
+                >
+                  {row.getVisibleCells().map(cell => (
+                    <td
+                      key={cell.id}
+                      title={typeof cell.getValue() === 'string' ? (cell.getValue() as string) : undefined}
+                      style={{ borderBottom: '1px solid #e5e7eb', borderRight: '1px solid #f3f4f6', padding: '6px 8px', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+            {padBottom > 0 && (
+              <tr style={{ height: padBottom }}>
+                <td colSpan={colCount} />
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
