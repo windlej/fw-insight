@@ -229,3 +229,13 @@ class TestDiffRoutes:
         assert "added_rules" in data
         assert "removed_rules" in data
         assert "modified_rules" in data
+
+
+def test_tests_never_touch_real_database():
+    # regression: tests used data/fw-insight.db and polluted the dev session list
+    from pathlib import Path
+
+    from api import storage
+
+    real_db = (Path(__file__).resolve().parents[2] / "data" / "fw-insight.db").resolve()
+    assert Path(storage.DB_PATH).resolve() != real_db
