@@ -39,11 +39,7 @@ def normalize_fortinet(ast: dict[str, Any]) -> dict[str, Any]:
 
     addr_map = {o["name"]: o for o in addr_objects}
     svc_map = {o["name"]: o for o in svc_objects}
-    iface_to_zone = {
-        iface["name"]: iface.get("zone")
-        for iface in interfaces
-        if iface.get("zone")
-    }
+    iface_to_zone = _build_iface_to_zone(interfaces, zones)
     ippool_map = {p.get("name") or p.get("_name", ""): p for p in ast.get("ippools", [])}
 
     all_policies = ast.get("policies", [])
@@ -232,6 +228,20 @@ def _resolve_services(
     return resolved or [ServiceRef(protocol="any")]
 
 
+def _resolve_policy_zones(ifaces: list[str] | str, iface_to_zone: dict[str, str]) -> list[str]:
+    """Translate a policy's srcintf/dstintf list into zones. "any" means no restriction."""
+    if isinstance(ifaces, str):
+        ifaces = [ifaces]
+    if any(i == "any" for i in ifaces):
+        return []
+    zones: list[str] = []
+    for i in ifaces:
+        z = iface_to_zone.get(i, i)
+        if z not in zones:
+            zones.append(z)
+    return zones
+
+
 def _normalize_policies(
     raw_policies: list[dict],
     addr_map: dict,
@@ -246,19 +256,9 @@ def _normalize_policies(
         src_ifaces = raw.get("srcintf", [])
         dst_ifaces = raw.get("dstintf", [])
 
-        src_zones = [
-            iface_to_zone.get(i)
-            for i in src_ifaces
-            if iface_to_zone.get(i)
-        ]
-        src_zones = [z for z in src_zones if z]
+        src_zones = _resolve_policy_zones(src_ifaces, iface_to_zone)
 
-        dst_zones = [
-            iface_to_zone.get(i)
-            for i in dst_ifaces
-            if iface_to_zone.get(i)
-        ]
-        dst_zones = [z for z in dst_zones if z]
+        dst_zones = _resolve_policy_zones(dst_ifaces, iface_to_zone)
 
         source = RuleEndpoint(
             addresses=_resolve_addresses(
@@ -419,6 +419,26 @@ def _normalize_nat_rules(
         rules.append(NATRule(**rule).model_dump())
 
     return rules
+
+
+def _build_iface_to_zone(interfaces: list[dict], zones: list[dict]) -> dict[str, str]:
+    """Map every srcintf/dstintf value a policy may use to its canonical zone.
+
+    FortiGate policies reference either a zone name or an interface name. An
+    interface that belongs to a zone maps to that zone (and its Interface record
+    is updated to say so); an interface outside any zone acts as its own zone.
+    """
+    mapping: dict[str, str] = {}
+    for iface in interfaces:
+        mapping[iface["name"]] = iface.get("zone") or iface["name"]
+    for zone in zones:
+        mapping[zone["name"]] = zone["name"]
+        for member in zone.get("interfaces", []):
+            mapping[member] = zone["name"]
+    for iface in interfaces:
+        if not iface.get("zone") and mapping.get(iface["name"]) != iface["name"]:
+            iface["zone"] = mapping[iface["name"]]
+    return mapping
 
 
 def _normalize_interfaces(raw_interfaces: list[dict]) -> list[dict]:

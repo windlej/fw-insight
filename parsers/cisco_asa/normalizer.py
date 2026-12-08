@@ -275,6 +275,7 @@ def _normalize_policies(
     policies = []
     global_position = 0
 
+    known_zones = {i["zone"] for i in iface_name_map.values() if i.get("zone")}
     ag_by_name: dict[str, dict] = {}
     for ag in access_groups:
         ag_by_name[ag["name"]] = ag
@@ -282,17 +283,23 @@ def _normalize_policies(
     for acl_name, entries in access_lists.items():
         ag = ag_by_name.get(acl_name)
 
-        dst_zones = []
-        src_zones = []
-        if ag:
-            iface = iface_name_map.get(ag["interface"])
-            if iface and iface.get("zone"):
-                if ag["direction"] == "in":
-                    dst_zones = [iface["zone"]]
-                elif ag["direction"] == "out":
-                    src_zones = [iface["zone"]]
+        # ASA zones are interface nameifs. An "in" ACL filters traffic entering
+        # the interface (so the interface is the source side); an "out" ACL filters
+        # traffic leaving it (destination side). A "global" ACL applies everywhere.
+        dst_zones: list[str] = []
+        src_zones: list[str] = []
+        if ag and ag["direction"] != "global":
+            nameif = ag["interface"]
+            if nameif not in known_zones:
+                logger.warning("access-group %s references unknown interface %s", acl_name, nameif)
+            if ag["direction"] == "in":
+                src_zones = [nameif]
+            elif ag["direction"] == "out":
+                dst_zones = [nameif]
+        elif not ag:
+            logger.info("ACL %s is not bound by an access-group", acl_name)
 
-        for entry in entries:
+        for acl_index, entry in enumerate(entries, start=1):
             global_position += 1
             src_spec = entry.get("source", {})
             dst_spec = entry.get("destination", {})
@@ -312,8 +319,9 @@ def _normalize_policies(
 
             canonical = {
                 "id": f"{acl_name}-{global_position}",
-                "name": entry.get("name") or f"{acl_name} rule {entry.get('line', global_position)}",
+                "name": entry.get("name") or f"{acl_name} #{entry.get('line') or acl_index}",
                 "position": global_position,
+                "rulebase": acl_name,
                 "source": RuleEndpoint(
                     addresses=src_addrs,
                     zones=src_zones or [],

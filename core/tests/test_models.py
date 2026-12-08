@@ -201,13 +201,25 @@ class TestAnalysisResult:
         r.compute_finding_counts()
         assert r.finding_counts == {"high": 2, "medium": 1}
 
-    def test_rule_count_for_scoring(self):
-        r = AnalysisResult(session_id="abc", findings=[
-            Finding(check_id="FW-001", severity=Severity.HIGH, title="t", description="d", entity_id="1", entity_type="security_policy"),
-            Finding(check_id="FW-002", severity=Severity.MEDIUM, title="t", description="d", entity_id="1", entity_type="security_policy"),
-            Finding(check_id="FW-003", severity=Severity.LOW, title="t", description="d", entity_id="2", entity_type="security_policy"),
-        ])
-        assert r.rule_count_for_scoring() == 2
+    def test_health_score_normalized_by_total_rules(self):
+        # regression: score was normalized by *flagged* rules only, so one low
+        # finding in a 100-rule policy scored the same as in a 1-rule policy
+        f = [Finding(severity=Severity.LOW, description="d", entity_id="1", entity_type="security_policy")]
+        small = AnalysisResult(session_id="a", findings=list(f)).calculate_health_score(rule_count=1)
+        large = AnalysisResult(session_id="b", findings=list(f)).calculate_health_score(rule_count=100)
+        assert large > small
+        assert large >= 99
+
+    def test_health_score_capped_by_worst_severity(self):
+        def score(sev):
+            r = AnalysisResult(session_id="a", findings=[
+                Finding(severity=sev, description="d", entity_id="1", entity_type="security_policy"),
+            ])
+            return r.calculate_health_score(rule_count=1000)
+        assert score(Severity.CRITICAL) < 40
+        assert 40 <= score(Severity.HIGH) < 70
+        assert score(Severity.MEDIUM) < 90
+        assert score(Severity.LOW) >= 90
 
 
 class TestConfigDiff:

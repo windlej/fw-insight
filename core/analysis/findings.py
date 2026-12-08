@@ -1,17 +1,5 @@
-"""Finding model and enums."""
+"""Finding enums (re-exported from core.models so there is one definition)."""
 
-from enum import Enum
+from core.models import Category, Finding, Severity
 
-
-class Severity(str, Enum):
-    CRITICAL = "critical"
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-    INFO = "info"
-
-
-class Category(str, Enum):
-    SECURITY = "security"
-    OPERATIONAL = "operational"
-    COMPLIANCE = "compliance"
+__all__ = ["Category", "Finding", "Severity"]

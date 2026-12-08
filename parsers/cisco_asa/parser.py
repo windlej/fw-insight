@@ -188,6 +188,12 @@ class CiscoASAParser(VendorParser):
                         "direction": m.group(2),
                         "interface": m.group(3),
                     })
+                elif m := re.match(r"^access-group\s+(\S+)\s+global\b", stripped):
+                    ast["access_groups"].append({
+                        "name": m.group(1),
+                        "direction": "global",
+                        "interface": None,
+                    })
                 continue
 
             if stripped.startswith("nat "):

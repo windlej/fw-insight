@@ -27,7 +27,7 @@ class AnalysisEngine:
             findings=findings,
         )
 
-        result.calculate_health_score()
+        result.calculate_health_score(rule_count=len(session.security_policies))
         result.compute_finding_counts()
 
         logger.info(

@@ -5,8 +5,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from core.analysis.findings import Category, Severity
-from core.models import Finding, Session
+from core.models import Category, Finding, Session, Severity
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +75,7 @@ def run_checks(session: Session) -> list[Finding]:
     """
     checks = get_checks(session.vendor)
     findings: list[Finding] = []
+    session.analysis_cache.clear()
 
     for check_meta in checks:
         try:

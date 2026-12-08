@@ -271,7 +271,13 @@ def get_findings(session_id: str) -> list[dict]:
     """Get findings for a session."""
     with DBSession(engine) as db:
         rows = db.execute(
-            text("SELECT * FROM findings WHERE session_id = :sid ORDER BY severity, check_id"),
+            text("""
+                SELECT * FROM findings WHERE session_id = :sid
+                ORDER BY CASE severity
+                    WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                    WHEN 'low' THEN 3 ELSE 4 END,
+                    check_id
+            """),
             {"sid": session_id},
         ).mappings().fetchall()
 

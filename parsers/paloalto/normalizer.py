@@ -109,12 +109,22 @@ def _resolve_addresses(raw_addrs: list[str], addr_map: dict) -> list[str]:
     return list(dict.fromkeys(resolved))
 
 
+# PAN-OS built-in service objects; they never appear in a config export.
+_PREDEFINED_SERVICES: dict[str, list[ServiceRef]] = {
+    "service-http": [ServiceRef(protocol="tcp", ports=["80", "8080"])],
+    "service-https": [ServiceRef(protocol="tcp", ports=["443"])],
+}
+
+
 def _resolve_services(raw_svcs: list[str], svc_map: dict) -> list[ServiceRef]:
     resolved = []
     for svc in raw_svcs:
         if svc.lower() in ("any", "application-default"):
-            if svc.lower() == "any":
-                resolved.append(ServiceRef(protocol="any"))
+            # application-default means "the app's standard ports"; the
+            # application list on the rule is what actually narrows it.
+            continue
+        if svc in _PREDEFINED_SERVICES and svc not in svc_map:
+            resolved.extend(s.model_copy() for s in _PREDEFINED_SERVICES[svc])
             continue
         if svc in svc_map:
             obj = svc_map[svc]
@@ -140,13 +150,15 @@ def _normalize_policies(
         source_addrs = raw.get("source_addresses", ["any"])
         dest_addrs = raw.get("destination_addresses", ["any"])
 
+        users = [u for u in raw.get("source_users", []) if u.lower() != "any"]
         source = RuleEndpoint(
             addresses=_resolve_addresses(source_addrs, addr_map),
-            zones=raw.get("source_zones", []),
+            zones=[z for z in raw.get("source_zones", []) if z.lower() != "any"],
+            users=users or None,
         )
         destination = RuleEndpoint(
             addresses=_resolve_addresses(dest_addrs, addr_map),
-            zones=raw.get("destination_zones", []),
+            zones=[z for z in raw.get("destination_zones", []) if z.lower() != "any"],
         )
 
         raw_svcs = raw.get("services", ["any"])
@@ -156,6 +168,8 @@ def _normalize_policies(
             "id": raw["id"],
             "name": raw.get("name"),
             "position": raw["position"],
+            "rulebase": raw.get("vsys"),
+            "applications": raw.get("applications") or ["any"],
             "source": source,
             "destination": destination,
             "services": services,

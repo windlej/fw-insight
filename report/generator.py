@@ -3,7 +3,6 @@
 import logging
 from pathlib import Path
 
-from weasyprint import HTML
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +21,8 @@ def generate_pdf(session: dict, findings: list[dict], raw_config: bytes | None =
     Returns:
         PDF file bytes
     """
+    from weasyprint import HTML  # lazy: needs native Pango libs, only for PDF export
+
     html_content = _build_report_html(session, findings)
     styles_path = Path(__file__).parent / "styles.css"
 

@@ -250,3 +250,28 @@ class TestFortinetNormalizer:
         assert len(internet_rdp) == 1
         assert internet_rdp[0].source.addresses == ["any"]
         assert "10.10.100.20/32" in internet_rdp[0].destination.addresses
+
+
+class TestPolicyZones:
+    def _session(self, name: str) -> Session:
+        parser = FortinetParser()
+        config = (FIXTURES_DIR / name).read_text()
+        return Session.model_validate(normalize_fortinet(parser.parse(config)))
+
+    def test_interfaces_resolve_to_zone_membership(self):
+        # regression: srcintf/dstintf were dropped because zone membership lives
+        # on "config system zone", not on the interface
+        session = self._session("config-complex.conf")
+        first = session.security_policies[0]
+        assert first.source.zones == ["trust"]
+        assert first.destination.zones == ["untrust"]
+
+    def test_interface_records_get_zone(self):
+        session = self._session("config-complex.conf")
+        port2 = next(i for i in session.interfaces if i.name == "port2")
+        assert port2.zone == "trust"
+
+    def test_srcintf_any_means_no_zone_restriction(self):
+        session = self._session("config-complex.conf")
+        deny_all = next(p for p in session.security_policies if p.name == "Deny-Guest-All")
+        assert deny_all.source.zones == []

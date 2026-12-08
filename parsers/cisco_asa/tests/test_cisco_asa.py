@@ -310,3 +310,56 @@ class TestCiscoASANormalizer:
         mgmt_zone = next((z for z in session.zones if z.name == "mgmt"), None)
         assert mgmt_zone is not None
         assert "Management0/0" in mgmt_zone.interfaces
+
+
+def _asa_session(text: str) -> Session:
+    parser = CiscoASAParser()
+    return Session.model_validate(normalize_cisco_asa(parser.parse(text)))
+
+
+class TestAccessGroupBinding:
+    def test_inbound_acl_sets_source_zone_from_nameif(self):
+        # regression: zone lookup used hardware names and put "in" on the wrong side
+        session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
+        rule = next(p for p in session.security_policies if p.rulebase == "OUTSIDE-IN")
+        assert rule.source.zones == ["outside"]
+        assert rule.destination.zones == []
+
+    def test_each_acl_is_its_own_rulebase(self):
+        session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
+        assert {p.rulebase for p in session.security_policies} == {
+            "OUTSIDE-IN",
+            "INSIDE-OUT",
+            "DMZ-ACCESS",
+        }
+
+    def test_rule_names_are_readable(self):
+        # regression: names rendered as "OUTSIDE-IN rule None"
+        session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
+        assert all("None" not in (p.name or "") for p in session.security_policies)
+        assert session.security_policies[0].name == "OUTSIDE-IN #1"
+
+    def test_outbound_and_global_access_groups(self):
+        config = """ASA Version 9.16(1)
+hostname fw
+interface GigabitEthernet0/0
+ nameif outside
+ security-level 0
+ ip address 203.0.113.1 255.255.255.0
+access-list EGRESS extended permit tcp any any eq 443
+access-list GLOBAL extended deny ip any any
+access-group EGRESS out interface outside
+access-group GLOBAL global
+"""
+        session = _asa_session(config)
+        by_rb = {p.rulebase: p for p in session.security_policies}
+        assert by_rb["EGRESS"].destination.zones == ["outside"]
+        assert by_rb["EGRESS"].source.zones == []
+        assert by_rb["GLOBAL"].source.zones == [] and by_rb["GLOBAL"].destination.zones == []
+
+    def test_no_cross_acl_shadowing_on_fixture(self):
+        from core.analysis.engine import AnalysisEngine
+
+        session = _asa_session((FIXTURES_DIR / "config-medium.conf").read_text())
+        result = AnalysisEngine().analyze(session)
+        assert not [f for f in result.findings if f.check_id in ("FW-005", "FW-006", "FW-007")]

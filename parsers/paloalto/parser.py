@@ -272,6 +272,18 @@ class PaloAltoParser(VendorParser):
                         m.text.strip() for m in svc_elem.findall("member") if m.text
                     ]
 
+                app_elem = entry.find("application")
+                if app_elem is not None:
+                    policy["applications"] = [
+                        m.text.strip() for m in app_elem.findall("member") if m.text
+                    ]
+
+                user_elem = entry.find("source-user")
+                if user_elem is not None:
+                    policy["source_users"] = [
+                        m.text.strip() for m in user_elem.findall("member") if m.text
+                    ]
+
                 action_elem = entry.find("action")
                 if action_elem is not None and action_elem.text:
                     policy["action"] = action_elem.text.strip()

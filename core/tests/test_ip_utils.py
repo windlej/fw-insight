@@ -39,10 +39,9 @@ class TestParseAddress:
     def test_invalid_ip_returns_none(self):
         assert parse_address("999.999.999.999") is None
 
-    def test_ip_range_returns_first_as_32(self):
+    def test_ip_range_returns_covering_network(self):
         result = parse_address("10.0.0.1-10.0.0.100")
-        assert result is not None
-        assert result == ipaddress.IPv4Network("10.0.0.1/32")
+        assert result == ipaddress.IPv4Network("10.0.0.0/25")
 
     def test_leading_dash_treated_as_invalid(self):
         assert parse_address("-5") is None
@@ -52,8 +51,9 @@ class TestContains:
     def test_any_container(self):
         assert contains("any", "10.0.0.1") is True
 
-    def test_any_contained(self):
-        assert contains("10.0.0.0/8", "any") is True
+    def test_specific_never_contains_any(self):
+        # regression: "any" was treated as contained by every network
+        assert contains("10.0.0.0/8", "any") is False
 
     def test_subnet_of(self):
         assert contains("10.0.0.0/8", "10.1.2.3/32") is True

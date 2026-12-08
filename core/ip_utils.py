@@ -15,8 +15,15 @@ def parse_address(addr: str) -> ipaddress.IPv4Network | ipaddress.IPv4Address | 
         if "/" in addr:
             return ipaddress.IPv4Network(addr, strict=False)
         if "-" in addr and not addr.startswith("-"):
-            parts = addr.split("-", 1)
-            return ipaddress.IPv4Network(f"{parts[0]}/32")
+            # A range is not a single CIDR; return the smallest network covering it.
+            first, last = (ipaddress.IPv4Address(p.strip()) for p in addr.split("-", 1))
+            if last < first:
+                first, last = last, first
+            nets = list(ipaddress.summarize_address_range(first, last))
+            supernet = nets[0]
+            while not (supernet.network_address <= last <= supernet.broadcast_address):
+                supernet = supernet.supernet()
+            return supernet
         return ipaddress.IPv4Address(addr)
     except (ValueError, TypeError):
         return None
@@ -25,10 +32,12 @@ def parse_address(addr: str) -> ipaddress.IPv4Network | ipaddress.IPv4Address | 
 def contains(container: str, contained: str) -> bool:
     """Check if container address/network contains the contained address/network.
 
-    Returns True if either value is 'any'.
+    'any' contains everything; a specific address never contains 'any'.
     """
-    if container == "any" or contained == "any":
+    if container == "any":
         return True
+    if contained == "any":
+        return False
 
     c = parse_address(container)
     d = parse_address(contained)
