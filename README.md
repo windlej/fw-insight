@@ -19,7 +19,7 @@ it on a network, set `FW_INSIGHT_AUTH_USER` / `FW_INSIGHT_AUTH_PASSWORD` in
 
 ## Local development
 
-Requires Python 3.12+ and Node 20+.
+Requires Python 3.12+ and Node 22+.
 
 ```bash
 make install   # .venv + Python and web dependencies
